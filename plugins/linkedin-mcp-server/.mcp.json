@@ -4,7 +4,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/scoutfield/linkedin-mcp-server",
+        "git+https://github.com/raishq/linkedin-mcp-server",
         "mcp-server-linkedin",
         "--transport",
         "stdio"
