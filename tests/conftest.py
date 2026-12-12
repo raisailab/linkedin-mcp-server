@@ -572,3 +572,9 @@ def pytest_runtest_makereport(item, call):
         result = report.get_result()
         result.outcome = "failed"
         result.longrepr = written
+
+
+@pytest.fixture(autouse=True)
+def pace_off(ignore_the_developers_environment, monkeypatch):
+    """Calls run back to back in tests; a test of the pace turns it on itself."""
+    monkeypatch.setenv("LINKEDIN_PACE", "off")

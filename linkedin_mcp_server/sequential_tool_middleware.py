@@ -21,6 +21,7 @@ from linkedin_mcp_server.daemon.liveness import (
 from linkedin_mcp_server.error_handler import CodedToolError, ErrorCode
 from linkedin_mcp_server.exceptions import BrowserBusyError
 from linkedin_mcp_server.login_view import LOGIN_VIEW_TOOLS
+from linkedin_mcp_server.pace import PaceRefused, pace_guard
 from linkedin_mcp_server.profile_lease import get_profile_lease
 from linkedin_mcp_server.remote_tools import is_remote
 
@@ -139,7 +140,10 @@ class SequentialToolExecutionMiddleware(Middleware):
         # Imported here so the module stays importable without the driver.
         # `core.throttle` needs no driver itself, but reaching it runs
         # `core/__init__`, which imports patchright.
-        from linkedin_mcp_server.core.throttle import browser_call_record
+        from linkedin_mcp_server.core.throttle import (
+            browser_call_record,
+            throttled_count,
+        )
         from linkedin_mcp_server.drivers.browser import (
             note_activity,
             note_call_started,
@@ -171,6 +175,30 @@ class SequentialToolExecutionMiddleware(Middleware):
         # For good: the startup observation no longer describes the holder.
         self._silent_owner = None
 
+        # The pace is read and written only while the lease is held, which is
+        # what keeps every process driving this profile to one shared pace.
+        guard = pace_guard()
+        if guard is not None:
+            try:
+                wait = guard.wait_before(tool_name)
+                if wait > 0:
+                    await self._report_progress(
+                        context,
+                        message=f"Pacing LinkedIn calls: waiting {wait:.0f} s",
+                    )
+                    await asyncio.sleep(wait)
+            except PaceRefused as refused:
+                lease.release()
+                logger.info("Tool '%s' refused by the pace guard", tool_name)
+                raise CodedToolError(
+                    str(refused),
+                    ErrorCode.RATE_LIMITED,
+                    retry_after=refused.retry_after,
+                ) from None
+            except BaseException:
+                lease.release()
+                raise
+
         # After every wait this call can spend queued, and before the browser is
         # touched: the last point at which an owner can still decline work its
         # client has given up on. Nothing awaits between here and the body.
@@ -185,6 +213,7 @@ class SequentialToolExecutionMiddleware(Middleware):
         browser_work_begins()
 
         hold_started = time.perf_counter()
+        throttled = restricted = False
         try:
             # Marks the browser as in use so the background handoff poll cannot
             # close it out from under this call. Inside the try so the finally
@@ -194,7 +223,14 @@ class SequentialToolExecutionMiddleware(Middleware):
             # this one would otherwise be offered as the diagnosis of a
             # failure they had nothing to do with.
             with browser_call_record():
-                return await call_next(context)
+                try:
+                    return await call_next(context)
+                except CodedToolError as error:
+                    throttled = error.code is ErrorCode.RATE_LIMITED
+                    restricted = error.code is ErrorCode.ACCOUNT_RESTRICTED
+                    raise
+                finally:
+                    throttled = throttled or throttled_count() > 0
         finally:
             # Still in flight and still holding the lock and the lease: no
             # close or other call can reach the browser while the tab is
@@ -208,6 +244,11 @@ class SequentialToolExecutionMiddleware(Middleware):
                 hold_seconds,
             )
             note_activity()
+            if guard is not None:
+                try:
+                    guard.after(tool_name, throttled=throttled, restricted=restricted)
+                except Exception:
+                    logger.warning("Could not record the LinkedIn pace", exc_info=True)
             lease.release()
             # Hand the browser over now if someone is waiting, rather than
             # holding it for the rest of this process's lifetime.
