@@ -104,6 +104,34 @@ Give your AI agents access to LinkedIn through your own browser session. Read pr
 <br/>
 <br/>
 
+## CannyList installer for Codex and Claude Code
+
+Extract `installLinkedin.zip` and run the launcher for your computer. You need internet access and the [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://code.claude.com/docs/en/quickstart).
+
+| Platform | Run after extracting |
+| --- | --- |
+| macOS | Double-click `installLinkedin.command`. |
+| Windows | Right-click `installLinkedin.ps1` and choose **Run with PowerShell**. |
+| Linux | Run `sh installLinkedin.command` in the extracted folder. |
+
+If both clients are installed, choose one. Setup requires Google Chrome and installs it if missing on macOS, Windows with WinGet, and x86-64 Linux with apt, dnf or zypper. Your OS may ask for permission. For a custom Chrome installation, set `CHROME_PATH` to its executable first.
+
+Setup installs uv automatically if needed, prepares Python 3.13 and the pinned server under `~/.cannylist/linkedin`, and registers the server with remote tools and update checks off. If Chrome opens, sign in to your own LinkedIn account. Restart the client and reopen the same chat. In a terminal, use `codex resume --last` or `claude --continue` from the same folder.
+
+If setup stops midway, run it again. Setup saves an incomplete Python environment next to the original location before rebuilding. If you disabled LinkedIn in Codex, enable it in MCP settings before retrying. Setup leaves other LinkedIn integrations unchanged.
+
+Pass `codex` or `claude` as the first argument to select a client directly. Use `manual` to print the settings without changing client configuration.
+
+### Build the installer
+
+The **Build LinkedIn installer** workflow produces a ZIP and SHA-256 file without publishing a release. To reproduce it locally, use Python 3.10+ and a commit available on [the public fork](https://github.com/raisailab/linkedin-mcp-server). The launchers download that commit at install time.
+
+```sh
+python3 scripts/buildInstaller.py "$(git rev-parse HEAD)"
+cd build
+shasum -a 256 -c installLinkedin.zip.sha256
+```
+
 ## Setup with uvx (Recommended)
 
 **Prerequisites:** [Install uv](https://docs.astral.sh/uv/getting-started/installation/).

@@ -1,0 +1,126 @@
+param([ValidateSet('codex','claude','manual')][string]$client)
+$ErrorActionPreference = 'Stop'
+Set-Location $HOME
+Write-Host 'LinkedIn MCP setup'
+$clientHelp = 'Install Codex (https://developers.openai.com/codex/cli/) or Claude Code (https://code.claude.com/docs/en/quickstart), then reopen PowerShell and run setup again.'
+if (!$client) {
+  $clients = @('codex','claude' | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue })
+  if (!$clients.Count) { throw $clientHelp }
+  if ($clients.Count -eq 1) { $client = $clients[0] }
+  else {
+    $choice = Read-Host 'Choose a client (1 Codex, 2 Claude Code)'
+    if ($choice -eq '1') { $client = 'codex' }
+    elseif ($choice -eq '2') { $client = 'claude' }
+    else { throw 'No client selected.' }
+  }
+}
+$root = "$HOME\.cannylist\linkedin"
+$server = "$root\Scripts\mcp-server-linkedin.exe"
+function readEntry {
+  if ($client -eq 'codex') {
+    $entry = codex mcp get linkedin --json | ConvertFrom-Json
+    if ($LASTEXITCODE) { throw 'Check the existing LinkedIn integration in Codex.' }
+    if (!$entry.enabled) { throw 'LinkedIn is disabled. Enable linkedin in Codex MCP settings, then rerun setup.' }
+    return "$($entry.transport.command) $($entry.transport.env.CHROME_PATH)"
+  }
+  $entry = claude mcp get linkedin | Out-String
+  if ($LASTEXITCODE) { throw 'Check the existing LinkedIn integration in Claude Code.' }
+  return $entry
+}
+$registered = $false
+if ($client -ne 'manual') {
+  if (!(Get-Command $client -ErrorAction SilentlyContinue)) { throw "Cannot find $client. $clientHelp" }
+  $entries = & $client mcp list | Out-String
+  if ($LASTEXITCODE) { throw "Cannot check the $client MCP settings." }
+  if ($entries -match 'linkedin') {
+    $entry = readEntry
+    if (!$entry.Contains($server)) { throw "An existing LinkedIn server was left unchanged. Check $client settings." }
+    $registered = $true
+  }
+}
+
+Write-Host 'Checking Google Chrome...'
+$env:UV_HTTP_TIMEOUT = '300'
+$env:LINKEDIN_MCP_REMOTE_TOOLS = 'off'
+$env:LINKEDIN_MCP_CHECK_FOR_UPDATES = 'false'
+function findChrome {
+  foreach ($dir in @($env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+    $path = "$dir\Google\Chrome\Application\chrome.exe"
+    if ($dir -and (Test-Path -LiteralPath $path -PathType Leaf)) { return $path }
+  }
+}
+$chrome = $env:CHROME_PATH
+if (!$chrome) { $chrome = findChrome }
+if (!$chrome) {
+  if (!(Get-Command winget -ErrorAction SilentlyContinue)) { throw 'Install Google Chrome from https://www.google.com/chrome/ and run setup again.' }
+  winget install --id Google.Chrome --exact --source winget
+  $chrome = findChrome
+}
+if (!$chrome -or (Get-Item -LiteralPath $chrome).VersionInfo.ProductName -ne 'Google Chrome') {
+  throw 'Google Chrome is required'
+}
+$env:CHROME_PATH = $chrome
+Write-Host 'Preparing the LinkedIn server...'
+$uvBin = (Get-Command uv.exe -ErrorAction SilentlyContinue).Source
+if (!$uvBin) {
+  $env:UV_NO_MODIFY_PATH = '1'
+  $env:UV_INSTALL_DIR = "$HOME\.local\bin"
+  $uvBin = "$env:UV_INSTALL_DIR\uv.exe"
+  if (!(Test-Path $uvBin)) { Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression }
+}
+& $uvBin --version
+if ($LASTEXITCODE) { throw 'uv failed' }
+function environmentReady {
+  return (Test-Path -LiteralPath "$root\pyvenv.cfg" -PathType Leaf) -and (Test-Path -LiteralPath "$root\Scripts\python.exe" -PathType Leaf)
+}
+if (Test-Path -LiteralPath $root -PathType Container) {
+  if ((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw "Check the link at $root before retrying."
+  }
+  if (!(environmentReady)) {
+    $backup = "$root.incomplete.$([guid]::NewGuid())"
+    Move-Item -LiteralPath $root -Destination $backup
+    Write-Host "Saved incomplete setup in $backup. Rebuilding the Python environment..."
+  }
+}
+if (!(Test-Path -LiteralPath $root)) {
+  & $uvBin --no-config venv --python 3.13 $root
+  if ($LASTEXITCODE) { throw 'Python setup stopped. Check your connection and rerun the installer.' }
+}
+if (!(environmentReady)) { throw 'Incomplete environment. Run the installer again.' }
+& $uvBin --no-config pip install --quiet --python "$root\Scripts\python.exe" "mcp-server-linkedin @ https://github.com/raisailab/linkedin-mcp-server/archive/@revision@.zip"
+if ($LASTEXITCODE) { throw 'LinkedIn installation failed' }
+
+Write-Host 'Checking LinkedIn sign-in...'
+$report = & $server --status | Out-String
+$result = $LASTEXITCODE
+$login = $result -eq 1 -and $report -match 'No valid source session found|Session expired or invalid'
+if (!$login -and ($result -ne 0 -or $report -notmatch 'Session is valid')) {
+  throw "Could not verify the session. No sign-in was started. $report"
+}
+if ($client -eq 'manual') {
+  Write-Output "Command: $server" 'Arguments: --transport stdio' "CHROME_PATH=$chrome" 'LINKEDIN_MCP_REMOTE_TOOLS=off' 'LINKEDIN_MCP_CHECK_FOR_UPDATES=false'
+} else {
+  if (!$registered) {
+    if ($client -eq 'claude') {
+      claude mcp add --scope user linkedin -e "CHROME_PATH=$chrome" LINKEDIN_MCP_REMOTE_TOOLS=off LINKEDIN_MCP_CHECK_FOR_UPDATES=false -- "$server" --transport stdio
+    } else {
+      codex mcp add --env "CHROME_PATH=$chrome" --env LINKEDIN_MCP_REMOTE_TOOLS=off --env LINKEDIN_MCP_CHECK_FOR_UPDATES=false linkedin -- "$server" --transport stdio
+    }
+    if ($LASTEXITCODE) { throw "Cannot register LinkedIn in $client." }
+    $entry = readEntry
+  }
+  if (!$entry.Contains($server) -or !$entry.Contains($chrome)) { throw "Check the LinkedIn command and CHROME_PATH in $client." }
+}
+if ($login) {
+  Write-Host 'Sign in to LinkedIn in Google Chrome.'
+  & $server --login
+  if ($LASTEXITCODE) { throw 'LinkedIn sign-in did not finish. Run this installer to resume.' }
+}
+Write-Host 'LinkedIn setup complete.'
+switch ($client) {
+  'codex' { Write-Host 'Reopen Codex and resume this chat (terminal: codex resume --last).' }
+  'claude' { Write-Host 'Restart Claude Code in the same folder with claude --continue.' }
+  'manual' { Write-Host 'Add the printed settings to your client and restart it.' }
+}
+Write-Host 'In your chat, ask: Verify my CannyList and LinkedIn connections and help me get started.'

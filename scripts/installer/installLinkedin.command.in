@@ -1,0 +1,165 @@
+#!/bin/sh
+set -eu
+cd "$HOME"
+echo "LinkedIn MCP setup"
+PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/Applications/Codex.app/Contents/Resources:$HOME/Applications/Codex.app/Contents/Resources"
+export PATH
+fail() { echo "$1" >&2; exit 1; }
+clientHelp="Install Codex (https://developers.openai.com/codex/cli/) or Claude Code (https://code.claude.com/docs/en/quickstart), then reopen your terminal and run setup again."
+client=${1:-}
+if [ -z "$client" ]; then
+  if command -v codex >/dev/null && command -v claude >/dev/null; then
+    printf 'Choose a client (1 Codex, 2 Claude Code): '
+    read -r choice
+    case "$choice" in 1) client=codex ;; 2) client=claude ;; *) fail "No client selected." ;; esac
+  elif command -v codex >/dev/null; then client=codex
+  elif command -v claude >/dev/null; then client=claude
+  else fail "$clientHelp"
+  fi
+fi
+root="$HOME/.cannylist/linkedin"
+server="$root/bin/mcp-server-linkedin"
+readEntry() {
+  if [ "$client" = codex ]; then codex mcp get linkedin --json; else claude mcp get linkedin; fi
+}
+checkEnabled() {
+  if [ "$client" = codex ] && ! printf '%s\n' "$entry" | grep -Eq '"enabled"[[:space:]]*:[[:space:]]*true'; then
+    fail "LinkedIn is disabled or unavailable. Enable linkedin in Codex MCP settings, then rerun setup."
+  fi
+}
+registered=no
+case "$client" in
+  codex|claude)
+    command -v "$client" >/dev/null || fail "Cannot find $client. $clientHelp"
+    if entry=$(readEntry 2>&1); then
+      checkEnabled
+      case "$entry" in
+        *"$server"*) registered=yes ;;
+        *) fail "An existing LinkedIn server was left unchanged. Check its settings in $client." ;;
+      esac
+    else
+      case "$entry" in *"No MCP server named"*) ;; *) fail "Cannot check the $client MCP settings." ;; esac
+      entries=$("$client" mcp list)
+      case "$entries" in *[Ll]inked[Ii]n*) fail "A LinkedIn integration already exists. Check it in $client." ;; esac
+    fi ;;
+  manual) ;;
+  *) fail "Choose codex, claude or manual." ;;
+esac
+
+echo "Checking Google Chrome..."
+export UV_HTTP_TIMEOUT=300 LINKEDIN_MCP_REMOTE_TOOLS=off LINKEDIN_MCP_CHECK_FOR_UPDATES=false
+cleanupDownload() {
+  if [ -d "$work/disk" ]; then hdiutil detach "$work/disk" || return; fi
+  if [ -d "$work/disk" ]; then rmdir "$work/disk"; fi
+  rm -f "$work/chrome.dmg" "$work/chrome.deb" "$work/chrome.rpm"
+  rmdir "$work"
+}
+if [ -n "${CHROME_PATH:-}" ]; then
+  chrome="$CHROME_PATH"
+elif [ "$(uname -s)" = Darwin ]; then
+  app="/Applications/Google Chrome.app"
+  if [ ! -d "$app" ]; then app="$HOME/Applications/Google Chrome.app"; fi
+  signature='anchor apple generic and identifier "com.google.Chrome" and certificate leaf[subject.OU] = "EQHXZ8M8AV"'
+  if [ ! -e "$app" ]; then
+    work=$(mktemp -d)
+    trap cleanupDownload EXIT
+    curl -fsSL --retry 2 https://dl.google.com/chrome/mac/universal/stable/GGRO/googlechrome.dmg -o "$work/chrome.dmg"
+    hdiutil attach -readonly -nobrowse -mountpoint "$work/disk" "$work/chrome.dmg"
+    codesign --verify -R="$signature" "$work/disk/Google Chrome.app"
+    mkdir -p "$HOME/Applications"
+    ditto "$work/disk/Google Chrome.app" "$app"
+    trap - EXIT
+    cleanupDownload
+  fi
+  codesign --verify -R="$signature" "$app"
+  chrome="$app/Contents/MacOS/Google Chrome"
+elif [ "$(uname -s)" = Linux ]; then
+  chrome=$(command -v google-chrome-stable || command -v google-chrome || true)
+  if [ -z "$chrome" ]; then
+    if [ "$(uname -m)" != x86_64 ]; then echo "Google Chrome requires a supported Linux host" >&2; exit 1; fi
+    work=$(mktemp -d)
+    trap cleanupDownload EXIT
+    base=https://dl.google.com/linux/direct/google-chrome-stable_current
+    if command -v apt >/dev/null; then
+      curl -fsSL --retry 2 "${base}_amd64.deb" -o "$work/chrome.deb"
+      sudo apt install "$work/chrome.deb"
+    elif command -v dnf >/dev/null || command -v zypper >/dev/null; then
+      curl -fsSL --retry 2 "${base}_x86_64.rpm" -o "$work/chrome.rpm"
+      if command -v dnf >/dev/null; then sudo dnf install "$work/chrome.rpm"; else sudo zypper install "$work/chrome.rpm"; fi
+    else
+      echo "Install Google Chrome with your Linux package manager" >&2
+      exit 1
+    fi
+    trap - EXIT
+    cleanupDownload
+    chrome=$(command -v google-chrome-stable || command -v google-chrome) || fail "Google Chrome installation did not finish."
+  fi
+else
+  echo "Google Chrome requires a supported desktop" >&2
+  exit 1
+fi
+case "$("$chrome" --version)" in
+  "Google Chrome "[0-9]*) ;;
+  *) echo "Google Chrome is required" >&2; exit 1 ;;
+esac
+export CHROME_PATH="$chrome"
+echo "Preparing the LinkedIn server..."
+uvBin=$(command -v uv || echo "$HOME/.local/bin/uv")
+if ! "$uvBin" --version >/dev/null 2>&1; then
+  installer=$(curl -fsSL --retry 2 https://astral.sh/uv/install.sh)
+  UV_NO_MODIFY_PATH=1 UV_INSTALL_DIR="$HOME/.local/bin" sh -c "$installer"
+  uvBin="$HOME/.local/bin/uv"
+fi
+"$uvBin" --version
+if [ -L "$root" ]; then fail "Check the symbolic link at $root before retrying."; fi
+if [ -d "$root" ] && { [ ! -f "$root/pyvenv.cfg" ] || [ ! -x "$root/bin/python" ]; }; then
+  backup=$(mktemp -d "$root.incomplete.XXXXXX")
+  mv "$root" "$backup/environment"
+  echo "Saved incomplete setup in $backup. Rebuilding the Python environment..."
+fi
+if [ ! -d "$root" ]; then
+  "$uvBin" --no-config venv --python 3.13 "$root" || fail "Python setup stopped. Check your connection and rerun the installer."
+fi
+if [ ! -f "$root/pyvenv.cfg" ] || [ ! -x "$root/bin/python" ]; then
+  echo "Incomplete environment at $root" >&2
+  exit 1
+fi
+"$uvBin" --no-config pip install --quiet --python "$root/bin/python" "mcp-server-linkedin @ https://github.com/raisailab/linkedin-mcp-server/archive/@revision@.zip"
+
+echo "Checking LinkedIn sign-in..."
+result=0
+report=$("$server" --status) || result=$?
+case "$result:$report" in
+  0:*"Session is valid"*) login=no ;;
+  1:*"No valid source session found"*|1:*"Session expired or invalid"*) login=yes ;;
+  *) printf '%s\n' "$report" >&2; fail "Could not verify the session. No sign-in was started." ;;
+esac
+
+if [ "$client" = manual ]; then
+  printf '%s\n' "Command: $server" "Arguments: --transport stdio" "CHROME_PATH=$chrome" \
+    "LINKEDIN_MCP_REMOTE_TOOLS=off" "LINKEDIN_MCP_CHECK_FOR_UPDATES=false"
+else
+  if [ "$registered" = no ]; then
+    if [ "$client" = claude ]; then
+      claude mcp add --scope user linkedin -e "CHROME_PATH=$chrome" LINKEDIN_MCP_REMOTE_TOOLS=off LINKEDIN_MCP_CHECK_FOR_UPDATES=false -- "$server" --transport stdio
+    else
+      codex mcp add --env "CHROME_PATH=$chrome" --env LINKEDIN_MCP_REMOTE_TOOLS=off --env LINKEDIN_MCP_CHECK_FOR_UPDATES=false linkedin -- "$server" --transport stdio
+    fi
+    entry=$(readEntry)
+    checkEnabled
+  fi
+  case "$entry" in *"$server"*) ;; *) fail "Check the LinkedIn command in $client." ;; esac
+  case "$entry" in *"$chrome"*) ;; *) fail "Set CHROME_PATH to $chrome in the existing $client entry." ;; esac
+fi
+
+if [ "$login" = yes ]; then
+  echo "Sign in to LinkedIn in Google Chrome."
+  "$server" --login || fail "LinkedIn sign-in did not finish. Run this installer again when ready."
+fi
+echo "LinkedIn setup complete."
+case "$client" in
+  codex) echo "Reopen Codex and resume this chat (terminal: codex resume --last)." ;;
+  claude) echo "Restart Claude Code in the same folder with claude --continue." ;;
+  manual) echo "Add the printed settings to your client and restart it." ;;
+esac
+echo 'In your chat, ask: Verify my CannyList and LinkedIn connections and help me get started.'
