@@ -1,6 +1,7 @@
 """Exercise the downloadable launchers without installing software or signing in."""
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -265,3 +266,172 @@ esac
             assert next(incomplete.parent.rglob("keep")).read_text() == "original"
             assert (incomplete / "bin/python").exists()
     assert not list(downloads.iterdir())
+
+
+@pytest.fixture
+def windows_installer(tmp_path: Path):
+    """Run the real PowerShell launcher with stand-ins for uv, the server and the clients."""
+    if os.name != "nt":
+        pytest.skip("PowerShell launcher")
+    with ZipFile(build(tmp_path)) as archive:
+        launcher = archive.extract("installLinkedin.ps1", tmp_path)
+    home = tmp_path / "user with spaces"
+    scripts = home / ".cannylist/linkedin/Scripts"
+    scripts.mkdir(parents=True)
+    (scripts.parent / "pyvenv.cfg").touch()
+    (scripts / "python.exe").touch()
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    powershell = system / "WindowsPowerShell/v1.0/powershell.exe"
+
+    # A real Python process prints the report, so its output encoding is real too.
+    (tools / "server.py").write_text(
+        """
+import os, sys
+with open(os.path.join(os.environ["USERPROFILE"], "log"), "a") as log:
+    log.write(sys.argv[1] + "\\n")
+if sys.argv[1] == "--status":
+    print(os.environ["symbol"].encode("ascii").decode("unicode_escape"), os.environ["report"])
+    sys.exit(int(os.environ["statusCode"]))
+""",
+        encoding="utf-8",
+    )
+    (tools / "client.py").write_text(
+        """
+import json, os, sys
+home = os.environ["USERPROFILE"]
+entry = os.path.join(home, "entry")
+args = sys.argv[2:]
+if args[:2] == ["mcp", "list"]:
+    print("linkedin" if os.path.exists(entry) else "No MCP servers configured")
+elif args[:2] == ["mcp", "get"]:
+    print(open(entry).read())
+elif args[:2] == ["mcp", "add"]:
+    with open(os.path.join(home, "added"), "a") as added:
+        added.write(json.dumps(args) + chr(10))
+    command = args[args.index("--") + 1]
+    chrome = next(a for a in args if a.startswith("CHROME_PATH=")).split("=", 1)[1]
+    with open(entry, "w") as out:
+        if sys.argv[1] == "codex":
+            json.dump({"enabled": True, "transport": {"command": command, "env": {"CHROME_PATH": chrome}}}, out, indent=2)
+        else:
+            out.write("Command: " + command + chr(10) + "CHROME_PATH=" + chrome)
+else:
+    sys.exit(2)
+""",
+        encoding="utf-8",
+    )
+
+    def executable(path: Path, body: str):
+        source = (
+            "using System; using System.Diagnostics; class Stub { "
+            "static int Main(string[] args) { " + body + " } }"
+        )
+        command = (
+            f"Add-Type -TypeDefinition '{source}' -OutputAssembly '{path}' "
+            "-OutputType ConsoleApplication"
+        )
+        subprocess.run([powershell, "-NoProfile", "-Command", command], check=True)
+
+    executable(tools / "uv.exe", "return 0;")
+    executable(
+        scripts / "mcp-server-linkedin.exe",
+        "var info = new ProcessStartInfo("
+        'Environment.GetEnvironmentVariable("stubPython"), '
+        'Environment.GetEnvironmentVariable("stubServer") + " " + args[0]); '
+        "info.UseShellExecute = false; var p = Process.Start(info); "
+        "p.WaitForExit(); return p.ExitCode;",
+    )
+
+    def run(client: str | None, installed=("codex", "claude"), **env):
+        for name in ("codex", "claude"):
+            shim = tools / f"{name}.ps1"
+            shim.unlink(missing_ok=True)
+            if name in installed:
+                # The shape of the shim that npm writes.
+                shim.write_text(
+                    f'& "{sys.executable}" "{tools / "client.py"}" {name} $args\n'
+                    "exit $LASTEXITCODE\n",
+                    encoding="utf-8",
+                )
+        keep = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "TEMP", "TMP")
+        result = subprocess.run(
+            [
+                powershell,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                launcher,
+                *([client] if client else []),
+            ],
+            env={
+                **{key: os.environ[key] for key in keep if key in os.environ},
+                "USERPROFILE": str(home),
+                "HOMEDRIVE": home.drive,
+                "HOMEPATH": str(home)[len(home.drive) :],
+                "PATHEXT": ".COM;.EXE;.BAT;.CMD",
+                "PATH": os.pathsep.join(map(str, (tools, system, powershell.parent))),
+                "stubPython": sys.executable,
+                "stubServer": str(tools / "server.py"),
+                "symbol": "\\u2705",
+                "report": "Session is valid",
+                "statusCode": "0",
+                **env,
+            },
+            input="\n",
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            cwd=tmp_path,
+        )
+        added = home / "added"
+        log = home / "log"
+        return (
+            result,
+            [json.loads(line) for line in added.read_text().splitlines()]
+            if added.exists()
+            else [],
+            log.read_text().split() if log.exists() else [],
+        )
+
+    return run
+
+
+@pytest.mark.parametrize("client", ["codex", "claude"])
+def test_windows_signs_in_once_and_keeps_the_command_separator(
+    windows_installer, client
+):
+    result, added, log = windows_installer(
+        client,
+        symbol="\\u274c",
+        report="No valid source session found",
+        statusCode="1",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert log == ["--status", "--login"]
+    assert len(added) == 1
+    command = added[0][added[0].index("--") + 1 :]
+    assert command[0].endswith("mcp-server-linkedin.exe")
+    assert command[1:] == ["--transport", "stdio"]
+    assert "Press Enter" not in result.stdout
+    result, added, log = windows_installer(client)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(added) == 1
+    assert log.count("--login") == 1
+
+
+def test_windows_holds_a_double_clicked_window_open(windows_installer):
+    result, _, _ = windows_installer(None, installed=("codex",))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "LinkedIn setup complete" in result.stdout
+    assert "Press Enter to close" in result.stdout
+    result, _, log = windows_installer(
+        None, installed=("codex",), report="Profile busy", statusCode="1"
+    )
+    assert result.returncode == 1
+    assert "Setup stopped" in result.stderr and "Profile busy" in result.stderr
+    assert "Press Enter to close" in result.stdout
+    assert "--login" not in log

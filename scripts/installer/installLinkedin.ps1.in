@@ -1,5 +1,18 @@
 param([ValidateSet('codex','claude','manual')][string]$client)
 $ErrorActionPreference = 'Stop'
+# "Run with PowerShell" passes no client and closes its window at the end, so hold it open to be read.
+$hold = !$client
+function waitToClose {
+  if ($hold) {
+    Write-Host 'Press Enter to close.'
+    Read-Host | Out-Null
+  }
+}
+trap {
+  [Console]::Error.WriteLine("Setup stopped. $_")
+  waitToClose
+  exit 1
+}
 Set-Location $HOME
 Write-Host 'LinkedIn MCP setup'
 $clientHelp = 'Install Codex (https://developers.openai.com/codex/cli/) or Claude Code (https://code.claude.com/docs/en/quickstart), then reopen PowerShell and run setup again.'
@@ -41,6 +54,8 @@ if ($client -ne 'manual') {
 
 Write-Host 'Checking Google Chrome...'
 $env:UV_HTTP_TIMEOUT = '300'
+# The server prints symbols that Windows' legacy code pages cannot encode once its output is captured.
+$env:PYTHONUTF8 = '1'
 $env:LINKEDIN_MCP_REMOTE_TOOLS = 'off'
 $env:LINKEDIN_MCP_CHECK_FOR_UPDATES = 'false'
 function findChrome {
@@ -102,10 +117,11 @@ if ($client -eq 'manual') {
   Write-Output "Command: $server" 'Arguments: --transport stdio' "CHROME_PATH=$chrome" 'LINKEDIN_MCP_REMOTE_TOOLS=off' 'LINKEDIN_MCP_CHECK_FOR_UPDATES=false'
 } else {
   if (!$registered) {
+    # '--' is quoted because PowerShell drops a bare one when the client is an npm .ps1 shim.
     if ($client -eq 'claude') {
-      claude mcp add --scope user linkedin -e "CHROME_PATH=$chrome" LINKEDIN_MCP_REMOTE_TOOLS=off LINKEDIN_MCP_CHECK_FOR_UPDATES=false -- "$server" --transport stdio
+      claude mcp add --scope user linkedin -e "CHROME_PATH=$chrome" LINKEDIN_MCP_REMOTE_TOOLS=off LINKEDIN_MCP_CHECK_FOR_UPDATES=false '--' "$server" --transport stdio
     } else {
-      codex mcp add --env "CHROME_PATH=$chrome" --env LINKEDIN_MCP_REMOTE_TOOLS=off --env LINKEDIN_MCP_CHECK_FOR_UPDATES=false linkedin -- "$server" --transport stdio
+      codex mcp add --env "CHROME_PATH=$chrome" --env LINKEDIN_MCP_REMOTE_TOOLS=off --env LINKEDIN_MCP_CHECK_FOR_UPDATES=false linkedin '--' "$server" --transport stdio
     }
     if ($LASTEXITCODE) { throw "Cannot register LinkedIn in $client." }
     $entry = readEntry
@@ -124,3 +140,4 @@ switch ($client) {
   'manual' { Write-Host 'Add the printed settings to your client and restart it.' }
 }
 Write-Host 'In your chat, ask: Verify my CannyList and LinkedIn connections and help me get started.'
+waitToClose

@@ -110,7 +110,7 @@ Extract `installLinkedin.zip` and run the launcher for your computer. You need i
 
 | Platform | Run after extracting |
 | --- | --- |
-| macOS | Double-click `installLinkedin.command`. |
+| macOS | Open Terminal, type `sh` and a space, drag `installLinkedin.command` into the window and press Return. macOS blocks a double-click because the file is not signed. |
 | Windows | Right-click `installLinkedin.ps1` and choose **Run with PowerShell**. |
 | Linux | Run `sh installLinkedin.command` in the extracted folder. |
 
@@ -120,7 +120,7 @@ Setup installs uv automatically if needed, prepares Python 3.13 and the pinned s
 
 If setup stops midway, run it again. Setup saves an incomplete Python environment next to the original location before rebuilding. If you disabled LinkedIn in Codex, enable it in MCP settings before retrying. Setup leaves other LinkedIn integrations unchanged.
 
-Pass `codex` or `claude` as the first argument to select a client directly. Use `manual` to print the settings without changing client configuration.
+Pass `codex` or `claude` as the first argument to select a client directly. In a Windows terminal, run `powershell -ExecutionPolicy Bypass -File .\installLinkedin.ps1 codex`. Use `manual` to print the settings without changing client configuration.
 
 ### Build the installer
 
