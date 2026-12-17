@@ -804,7 +804,7 @@ Without Docker: `uvx mcp-server-linkedin@latest --login`.
 
 LinkedIn scores the address a session signs in from. Your account's usual IP address is the safe one. You should use a proxy in your country when the server cannot use it: a VPS, another country, or a second account that must not share the first one's address.
 
-With a paid provider, use a sticky residential session that holds one address (never per-request rotation). A WireGuard full tunnel or Tailscale exit node on your home network works when the server should use your usual home address.
+With a paid provider, use a sticky residential session that holds one address (never per-request rotation).
 
 ### Setup Help
 
