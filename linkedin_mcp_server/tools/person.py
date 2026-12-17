@@ -278,8 +278,9 @@ def register_person_tools(
             re-read profile no longer exposes Connect; it does not mean a
             1st-degree connection. The ``message`` names the state read after
             the send, normally pending. ``pending`` means an invitation was
-            already outstanding before the call, and ``accepted`` means an
-            incoming invitation was accepted.
+            already outstanding before the call, unless ``message`` says it is
+            not confirmed: then ask the user to check the profile.
+            ``accepted`` means an incoming invitation was accepted.
 
             When status is ``custom_note_limit_reached`` LinkedIn rejected
             personalized invite notes because the free note quota for the

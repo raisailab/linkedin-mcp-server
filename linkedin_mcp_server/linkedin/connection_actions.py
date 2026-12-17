@@ -235,8 +235,11 @@ ACTION_SIGNALS_JS = (
 """
 )
 
-# Open the profile's More button, located inside the action root via the
-# aria-expanded attribute. The aria-expanded attribute uniquely identifies
+# Open the profile's More button: the expander inside the action root, or the
+# top card's only unlabeled expander when the action root is missing (a profile
+# without a Message button), sits in a later section (a sidebar card), or is a
+# wrapper that leaves More outside. The own profile is left alone.
+# The aria-expanded attribute uniquely identifies
 # the menu opener without text labels (the More button has no aria-label,
 # while Follow/Connect/Pending buttons do — the inverse pattern). Returns
 # true iff the click landed; the caller waits for [role='menu'] visibility
@@ -249,9 +252,19 @@ OPEN_MORE_BUTTON_JS = (
     + r"""
   const main = document.querySelector('main');
   if (!main) return false;
+  if (main.querySelector('a[href*="/edit/intro/"]')) return false;
+  const topCard = main.querySelector('section') || main;
   const actionRoot = findActionRoot(main);
-  if (!actionRoot) return false;
-  const moreBtn = actionRoot.querySelector('button[aria-expanded]');
+  const inRoot = actionRoot?.querySelector('button[aria-expanded]');
+  const unlabeled = topCard.querySelectorAll(
+    'button[aria-expanded]:not([aria-label])'
+  );
+  const moreBtn =
+    inRoot && topCard.contains(inRoot)
+      ? inRoot
+      : unlabeled.length === 1
+        ? unlabeled[0]
+        : inRoot;
   if (!moreBtn) return false;
   moreBtn.click();
   return true;
@@ -485,7 +498,8 @@ class ConnectionActions:
         """Open the profile's More (three-dot) menu in a locale-independent way.
 
         Locates the More button structurally as ``actionRoot
-        button[aria-expanded]`` — the action-root walk discriminates the
+        button[aria-expanded]``, or as the top card's only unlabeled
+        expander when that finds none — the action-root walk discriminates the
         profile More button from any other More-labelled buttons elsewhere
         on the page (notably the video-player More on profiles with
         background videos), and ``aria-expanded`` distinguishes the menu
@@ -589,6 +603,30 @@ class ConnectionActions:
             has_labeled_action_anchor=bool(data.get("hasLabeledActionAnchor")),
             has_incoming_action_row=bool(data.get("hasIncomingActionRow")),
         )
+
+    async def _read_signals_under_more(
+        self, username: str, signals: ActionSignals
+    ) -> ActionSignals:
+        """Return ``signals`` re-read with the More menu open.
+
+        LinkedIn can keep Connect in that menu whatever the top card shows, so
+        no profile is called pending, connected or unavailable from the top
+        card alone. Signals that already hold the invite anchor, and those of a
+        profile whose menu did not open, come back unchanged.
+        """
+        if signals.has_invite_anchor or not await self._open_more_menu():
+            return signals
+        signals = await self._read_action_signals(username)
+        # Close the menu before any subsequent navigation so it doesn't
+        # intercept the upcoming page transition.
+        try:
+            await self._press_escape()
+        except OffLinkedInLandingError:
+            raise
+        except Exception:
+            logger.debug("Escape after More-menu reread failed", exc_info=True)
+        logger.info("Post-More signals for %s: signals=%s", username, signals)
+        return signals
 
     async def _submit_invite_dialog(
         self, note: str | None
@@ -833,7 +871,7 @@ class ConnectionActions:
         presence on top-card buttons (`aria-label` for primary actions,
         `aria-expanded` for the More-menu opener). The deeplink-submit
         path is gated strictly on `has_invite_anchor=True` *after* the
-        optional More-menu retry, so Pending and follow-only profiles
+        More menu was read, so Pending and follow-only profiles
         cannot trigger a write. If a note was requested but no invite
         anchor is visible, the custom-invite deeplink may still be opened
         only as a non-submitting note-quota probe. Sending itself uses the
@@ -864,7 +902,20 @@ class ConnectionActions:
                 "Cannot send a connection request to your own profile.",
                 profile=page_text,
             )
-        if state == "already_connected" and await self._invitation_is_pending(username):
+        # An incoming request keeps its own path below; every other profile
+        # without an invite anchor may have Connect under the More menu.
+        under_more = False
+        if state not in ("connectable", "incoming_request"):
+            signals = await self._read_signals_under_more(username, signals)
+            if signals.has_invite_anchor:
+                state = "connectable"
+                under_more = True
+
+        confirmed_pending = state in (
+            "pending",
+            "already_connected",
+        ) and await self._invitation_is_pending(username)
+        if confirmed_pending:
             state = "pending"
         if state == "already_connected":
             return _connection_result(
@@ -877,7 +928,13 @@ class ConnectionActions:
             return _connection_result(
                 url,
                 "pending",
-                "A connection request is already pending for this profile.",
+                "A connection request is already pending for this profile."
+                if confirmed_pending
+                else (
+                    "The profile shows what looks like a pending request, but it "
+                    "is not confirmed: the recent sent invitations do not list "
+                    "it. Check the profile, as Connect may still be available."
+                ),
                 profile=page_text,
             )
 
@@ -925,27 +982,6 @@ class ConnectionActions:
                 "Connection request accepted.",
                 profile=verified_text,
             )
-
-        # Follow-only profiles may have Connect hidden under the More menu
-        # (high-follower / creator-mode profiles). Try opening it and
-        # re-reading signals; if the vanityName invite anchor surfaces in
-        # the menu, we can proceed with the deeplink. (The
-        # has_invite_anchor=False guard is implicit: detect_connection_state
-        # only returns "follow_only" after the has_invite_anchor branch
-        # has already failed, so reaching this branch already implies it.)
-        if state == "follow_only":
-            opened = await self._open_more_menu()
-            if opened:
-                signals = await self._read_action_signals(username)
-                # Close the menu before any subsequent navigation so it
-                # doesn't intercept the upcoming page transition.
-                try:
-                    await self._press_escape()
-                except OffLinkedInLandingError:
-                    raise
-                except Exception:
-                    logger.debug("Escape after More-menu reread failed", exc_info=True)
-                logger.info("Post-More signals for %s: signals=%s", username, signals)
 
         invite_url = (
             "https://www.linkedin.com/preload/custom-invite/"
@@ -1002,8 +1038,16 @@ class ConnectionActions:
                 profile=page_text,
             )
 
+        # Connect found under More is looked for there again: the closed top
+        # card never showed it, so its absence there proves nothing.
+        async def read_after_send() -> ActionSignals:
+            after = await self._read_action_signals(username)
+            if under_more:
+                after = await self._read_signals_under_more(username, after)
+            return after
+
         verified = await self._read_main_profile(username)
-        verified_signals = await self._read_action_signals(username)
+        verified_signals = await read_after_send()
         if verified_signals.has_invite_anchor:
             # The same settle retry as the accept path: an immediate re-read
             # can still render Connect for an invitation LinkedIn already
@@ -1012,11 +1056,20 @@ class ConnectionActions:
             # landed.
             await asyncio.sleep(3.0)
             retry = await self._read_main_profile(username)
-            retry_signals = await self._read_action_signals(username)
-            if connection.detect_connection_state(retry_signals) in (
-                "pending",
-                "already_connected",
-            ):
+            retry_signals = await read_after_send()
+            if under_more:
+                # That top card may have looked pending before the send too, so
+                # only the sent page is evidence.
+                landed = (
+                    not retry_signals.has_invite_anchor
+                    and await self._invitation_is_pending(username)
+                )
+            else:
+                landed = connection.detect_connection_state(retry_signals) in (
+                    "pending",
+                    "already_connected",
+                )
+            if landed:
                 verified, verified_signals = retry, retry_signals
         verified_text = verified.get("sections", {}).get("main_profile", "")
         verified_state = connection.detect_connection_state(verified_signals)

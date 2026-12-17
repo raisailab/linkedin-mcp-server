@@ -421,10 +421,12 @@ class TestConnectWithPerson:
                 new_callable=AsyncMock,
                 # 1st: follow_only (compose+labeled, no invite).
                 # 2nd: post-More reread reveals invite anchor.
-                # 3rd: post-deeplink verification — invite anchor gone.
+                # 3rd, 4th: post-deeplink verification, top card then More —
+                # invite anchor gone from both.
                 side_effect=[
                     _signals(compose=True, labeled_action=True),
                     _signals(invite=True, compose=True, labeled_action=True),
+                    _signals(),
                     _signals(),
                 ],
             ),
@@ -453,12 +455,168 @@ class TestConnectWithPerson:
             result = await actions.connect_with_person("testuser")
 
         assert result["status"] == "connected"
-        mock_open_more.assert_awaited_once()
+        assert mock_open_more.await_count == 2
         # Deeplink fired exactly once.
         assert mock_nav.await_count == 1
         await_args = mock_nav.await_args
         assert await_args is not None
         assert "preload/custom-invite" in await_args.args[0]
+
+    @pytest.mark.parametrize(
+        "top_card",
+        [
+            _signals(compose=True, labeled_anchor=True),
+            _signals(compose=True),
+            _signals(),
+        ],
+        ids=["looks-pending", "looks-connected", "no-message-button"],
+    )
+    async def test_connect_under_more_wins_over_the_top_card(self, mock_page, top_card):
+        """Any top card may hide Connect under More, so the menu is read before
+        the profile is called pending, connected or unavailable."""
+        text = "Ana\n\n· 3rd\n\nFounder\n\nMessage\nFollow\nMore\n"
+        actions = _actions(mock_page, _reads(text))
+
+        with (
+            patch.object(
+                actions,
+                "_read_action_signals",
+                new_callable=AsyncMock,
+                side_effect=[
+                    top_card,
+                    _signals(invite=True, compose=True),
+                    _signals(compose=True, labeled_anchor=True),
+                    _signals(compose=True, labeled_anchor=True),
+                ],
+            ),
+            patch.object(
+                actions, "_open_more_menu", new_callable=AsyncMock, return_value=True
+            ),
+            patch.object(actions, "_press_escape", new_callable=AsyncMock),
+            patch.object(
+                PageNavigator, "_navigate_to_page", new_callable=AsyncMock
+            ) as mock_nav,
+            patch.object(
+                actions,
+                "_submit_invite_dialog",
+                new_callable=AsyncMock,
+                return_value=(True, False, None),
+            ) as mock_submit,
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == "connected"
+        mock_submit.assert_awaited_once()
+        assert mock_nav.await_args is not None
+        assert "custom-invite/?vanityName=testuser" in mock_nav.await_args.args[0]
+
+    async def test_connect_still_under_more_after_submit_is_not_a_success(
+        self, mock_page
+    ):
+        """Connect found under More is looked for there again after the send."""
+        text = "Ana\n\n· 3rd\n\nFounder\n\nMessage\nFollow\nMore\n"
+        actions = _actions(mock_page, _reads(text))
+        closed = _signals(compose=True, labeled_action=True)
+        opened = _signals(invite=True, compose=True, labeled_action=True)
+
+        with (
+            patch.object(
+                actions,
+                "_read_action_signals",
+                new_callable=AsyncMock,
+                side_effect=[closed, opened] * 3,
+            ),
+            patch.object(
+                actions, "_open_more_menu", new_callable=AsyncMock, return_value=True
+            ),
+            patch.object(actions, "_press_escape", new_callable=AsyncMock),
+            patch.object(PageNavigator, "_navigate_to_page", new_callable=AsyncMock),
+            patch.object(
+                actions,
+                "_submit_invite_dialog",
+                new_callable=AsyncMock,
+                return_value=(True, False, None),
+            ),
+            patch(
+                "linkedin_mcp_server.linkedin.connection_actions.asyncio.sleep",
+                new_callable=AsyncMock,
+            ),
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == "send_failed"
+
+    @pytest.mark.parametrize(
+        ("listed", "status"), [(True, "connected"), (False, "send_failed")]
+    )
+    async def test_settle_retry_under_more_trusts_only_the_sent_page(
+        self, mock_page, listed, status
+    ):
+        """The top card looked pending before the send, so it is no evidence."""
+        text = "Ana\n\n· 3rd\n\nFounder\n\nMessage\nFollow\nMore\n"
+        actions = _actions(mock_page, _reads(text))
+        closed = _signals(compose=True, labeled_anchor=True)
+        opened = _signals(invite=True, compose=True, labeled_anchor=True)
+
+        with (
+            patch.object(
+                actions,
+                "_read_action_signals",
+                new_callable=AsyncMock,
+                side_effect=[closed, opened, closed, opened, closed, closed],
+            ),
+            patch.object(
+                actions, "_open_more_menu", new_callable=AsyncMock, return_value=True
+            ),
+            patch.object(actions, "_press_escape", new_callable=AsyncMock),
+            patch.object(PageNavigator, "_navigate_to_page", new_callable=AsyncMock),
+            patch.object(
+                actions,
+                "_submit_invite_dialog",
+                new_callable=AsyncMock,
+                return_value=(True, False, None),
+            ),
+            patch.object(
+                actions,
+                "_invitation_is_pending",
+                new_callable=AsyncMock,
+                return_value=listed,
+            ),
+            patch(
+                "linkedin_mcp_server.linkedin.connection_actions.asyncio.sleep",
+                new_callable=AsyncMock,
+            ),
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == status
+
+    async def test_unconfirmed_pending_says_so(self, mock_page):
+        """A labeled link that the sent page does not back up is reported as such."""
+        text = "Frank\n\n· 3rd\n\nFounder\n\nMessage\nConnect\nMore\n"
+        actions = _actions(mock_page, _reads(text))
+
+        with (
+            patch.object(
+                actions,
+                "_read_action_signals",
+                new_callable=AsyncMock,
+                return_value=_signals(compose=True, labeled_anchor=True),
+            ),
+            patch.object(
+                actions, "_open_more_menu", new_callable=AsyncMock, return_value=False
+            ),
+            patch.object(
+                actions,
+                "_invitation_is_pending",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == "pending"
+        assert "not confirmed" in result["message"]
 
     async def test_follow_only_after_more_does_not_send(self, mock_page):
         """Pending or genuinely follow-only profile: invite anchor never
@@ -618,8 +776,15 @@ class TestConnectWithPerson:
                 return_value=(True, False, None),
             ) as mock_submit,
             patch.object(
-                actions, "_open_more_menu", new_callable=AsyncMock
+                actions, "_open_more_menu", new_callable=AsyncMock, return_value=True
             ) as mock_open_more,
+            patch.object(actions, "_press_escape", new_callable=AsyncMock),
+            patch.object(
+                actions,
+                "_invitation_is_pending",
+                new_callable=AsyncMock,
+                return_value=True,
+            ),
             patch.object(
                 actions, "_click_incoming_accept", new_callable=AsyncMock
             ) as mock_accept,
@@ -627,11 +792,12 @@ class TestConnectWithPerson:
             result = await actions.connect_with_person("testuser")
 
         assert result["status"] == "pending"
+        assert "not confirmed" not in result["message"]
         # No write-path side effects, and no action taken on the invitation
         # already out: withdrawing it is what the Pending control does.
         mock_nav.assert_not_awaited()
         mock_submit.assert_not_awaited()
-        mock_open_more.assert_not_awaited()
+        mock_open_more.assert_awaited_once()
         mock_accept.assert_not_awaited()
 
     async def test_returns_incoming_request_accepted(self, mock_page):
@@ -827,7 +993,7 @@ class TestConnectWithPerson:
                 "https://de.linkedin.com/in/williamhgates"
             )
 
-        assert seen == ["williamhgates"]
+        assert set(seen) == {"williamhgates"}
         read.assert_awaited_once_with("williamhgates")
 
 

@@ -359,6 +359,45 @@ def restricted_top_card(labels: Labels) -> str:
 """
 
 
+def no_message_top_card(labels: Labels) -> str:
+    """Follow and More, no compose anchor: no action root in the top card."""
+    return f"""
+<section class="topcard">
+  <h1>Ana</h1>
+  {video_player_bar(labels)}
+  <div class="actions">
+    <button type="button" aria-label="{labels.follow}"
+      onclick="document.body.setAttribute('data-clicked','primary-labeled')"
+      >{labels.follow}</button>
+    <button type="button" aria-expanded="false"
+      onclick="document.body.setAttribute('data-clicked','expander')"
+      >{labels.more}</button>
+  </div>
+</section>
+"""
+
+
+def split_row_top_card(labels: Labels) -> str:
+    """The smallest action root holds Message and Follow but not More."""
+    return f"""
+<section class="topcard">
+  <h1>Ana</h1>
+  <div class="actions">
+    <div>
+      <a href="/messaging/compose/?profileUrn=urn%3Ali%3Afsd_profile%3AFFF"
+        >{labels.message}</a>
+      <button type="button" aria-label="{labels.follow}"
+        onclick="document.body.setAttribute('data-clicked','primary-labeled')"
+        >{labels.follow}</button>
+    </div>
+    <button type="button" aria-expanded="false"
+      onclick="document.body.setAttribute('data-clicked','expander')"
+      >{labels.more}</button>
+  </div>
+</section>
+"""
+
+
 def expander_first_bar(labels: Labels) -> str:
     """DOM-order guard: the expander leads, so this is not an action row."""
     return f"""
@@ -592,15 +631,65 @@ class TestActionChoiceIsStructural:
             lambda page, html: _click(page, html, OPEN_MORE_BUTTON_JS),
         )
 
+    @pytest.mark.parametrize(
+        "build",
+        [
+            no_message_top_card,
+            _both(no_message_top_card, sidebar_section),
+            split_row_top_card,
+        ],
+        ids=["no-message", "no-message-with-sidebar", "more-outside-the-row"],
+    )
+    async def test_the_more_opener_is_found_in_the_top_card(self, dom_page, build):
+        # Connect can sit under More on a profile without a Message button, or
+        # with More in a wrapper of its own: the action root misses both.
+        await _in_every_locale(
+            dom_page,
+            build,
+            (True, "expander"),
+            lambda page, html: _click(page, html, OPEN_MORE_BUTTON_JS),
+        )
+
     async def test_no_more_opener_outside_an_action_root(self, dom_page):
-        # No compose anchor means no action root, so there is no More button
-        # to find even though the page renders one.
+        # The own profile has no compose anchor, so no action root, and nobody
+        # to connect with: its expander is left alone.
         await _in_every_locale(
             dom_page,
             self_top_card,
             (False, None),
             lambda page, html: _click(page, html, OPEN_MORE_BUTTON_JS),
         )
+
+
+class TestConnectUnderMore:
+    """The menu is opened in a real page and its invite anchor is read."""
+
+    @pytest.mark.parametrize(
+        ("vanity", "connectable"), [(USER, True), ("rahul-g", False)]
+    )
+    async def test_a_card_that_looks_pending_is_connectable_under_more(
+        self, dom_page, vanity, connectable
+    ):
+        # LinkedIn mounts the menu outside <main> and only after the click.
+        await dom_page.set_content(_page_html(pending_top_card(ENGLISH)))
+        await dom_page.evaluate(
+            """(vanity) => {
+              const more = document.querySelector('button[aria-expanded]');
+              more.addEventListener('click', () => setTimeout(() => {
+                document.body.insertAdjacentHTML('beforeend',
+                  `<div role="menu"><a role="menuitem"
+                    href="/preload/custom-invite/?vanityName=${vanity}">x</a></div>`);
+              }, 200));
+            }""",
+            vanity,
+        )
+        actions = _actions(dom_page)
+        closed = await actions._read_action_signals(USER)
+        assert detect_connection_state(closed) == "pending"
+
+        opened = await actions._read_signals_under_more(USER, closed)
+
+        assert opened.has_invite_anchor is connectable
 
 
 PORTAL_URL = "https://portal.invalid/interstitial"
