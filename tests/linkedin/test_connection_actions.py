@@ -1,9 +1,10 @@
 """Tests for the invitation-action owner.
 
 The write gate is what most of these hold: the invite deeplink may only be
-opened to submit once LinkedIn has exposed the vanityName invite anchor, and
-the one other thing allowed to open it — the note-quota probe — never clicks
-a primary button. Every case that reaches a decision drives the real
+opened to submit once LinkedIn has exposed the vanityName invite anchor, or
+has drawn Connect as a labeled link to its own root while the sent page lists
+no invitation, and the one other thing allowed to open it — the note-quota
+probe — never clicks a primary button. Every case that reaches a decision drives the real
 classifier from structural signals; no case reads a label.
 
 ``tests/test_action_signals_dom.py`` covers the other half, where the
@@ -79,6 +80,7 @@ def _signals(
     labeled_action: bool = False,
     labeled_anchor: bool = False,
     incoming_row: bool = False,
+    site_root_anchor: bool = False,
 ) -> ActionSignals:
     return ActionSignals(
         has_invite_anchor=invite,
@@ -87,6 +89,7 @@ def _signals(
         has_labeled_action_button=labeled_action,
         has_labeled_action_anchor=labeled_anchor,
         has_incoming_action_row=incoming_row,
+        has_site_root_action_anchor=site_root_anchor,
     )
 
 
@@ -617,6 +620,139 @@ class TestConnectWithPerson:
 
         assert result["status"] == "pending"
         assert "not confirmed" in result["message"]
+
+    @pytest.mark.parametrize(
+        ("listed_after_send", "status"),
+        [(True, "connected"), (False, "send_failed")],
+        ids=["listed", "not-listed"],
+    )
+    async def test_site_root_connect_sends_and_trusts_the_sent_page(
+        self, mock_page, listed_after_send, status
+    ):
+        """LinkedIn also draws Connect as a labeled link to the site root,
+        with no invite anchor anywhere. With no invitation outstanding it is
+        Connect: the deeplink is submitted, and only the sent page says
+        whether the invitation landed."""
+        text = "Sam\n\n· 2nd\n\nFounder\n\nConnect\nMessage\nMore\n"
+        actions = _actions(mock_page, _reads(text))
+
+        with (
+            patch.object(
+                actions,
+                "_read_action_signals",
+                new_callable=AsyncMock,
+                return_value=_signals(
+                    compose=True, labeled_anchor=True, site_root_anchor=True
+                ),
+            ),
+            patch.object(
+                actions, "_open_more_menu", new_callable=AsyncMock, return_value=False
+            ),
+            patch.object(
+                PageNavigator, "_navigate_to_page", new_callable=AsyncMock
+            ) as mock_nav,
+            patch.object(
+                actions,
+                "_submit_invite_dialog",
+                new_callable=AsyncMock,
+                return_value=(True, False, None),
+            ) as mock_submit,
+            patch.object(
+                actions,
+                "_invitation_is_pending",
+                new_callable=AsyncMock,
+                side_effect=[False, listed_after_send],
+            ) as mock_pending,
+            patch(
+                "linkedin_mcp_server.linkedin.connection_actions.asyncio.sleep",
+                new_callable=AsyncMock,
+            ),
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == status
+        mock_nav.assert_awaited_once_with(
+            "https://www.linkedin.com/preload/custom-invite/?vanityName=testuser"
+        )
+        mock_submit.assert_awaited_once()
+        assert mock_pending.await_count == 2
+
+    async def test_site_root_pending_on_the_sent_page_does_not_send(self, mock_page):
+        """Pending is drawn as the same labeled link to the site root. The
+        sent page lists the invitation, so nothing is submitted."""
+        text = "Sam\n\n· 2nd\n\nFounder\n\nMessage\nPending\nMore\n"
+        actions = _actions(mock_page, _reads(text))
+
+        with (
+            patch.object(
+                actions,
+                "_read_action_signals",
+                new_callable=AsyncMock,
+                return_value=_signals(
+                    compose=True, labeled_anchor=True, site_root_anchor=True
+                ),
+            ),
+            patch.object(
+                actions, "_open_more_menu", new_callable=AsyncMock, return_value=False
+            ),
+            patch.object(
+                PageNavigator, "_navigate_to_page", new_callable=AsyncMock
+            ) as mock_nav,
+            patch.object(
+                actions, "_submit_invite_dialog", new_callable=AsyncMock
+            ) as mock_submit,
+            patch.object(
+                actions,
+                "_invitation_is_pending",
+                new_callable=AsyncMock,
+                return_value=True,
+            ),
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == "pending"
+        assert "not confirmed" not in result["message"]
+        mock_nav.assert_not_awaited()
+        mock_submit.assert_not_awaited()
+
+    async def test_a_labeled_link_elsewhere_still_does_not_send(self, mock_page):
+        """Only the site-root shape is read as Connect. Any other labeled
+        link the sent page does not back up stays an unconfirmed pending."""
+        text = "Frank\n\n· 3rd\n\nFounder\n\nMessage\nConnect\nMore\n"
+        actions = _actions(mock_page, _reads(text))
+
+        with (
+            patch.object(
+                actions,
+                "_read_action_signals",
+                new_callable=AsyncMock,
+                return_value=_signals(compose=True, labeled_anchor=True),
+            ),
+            patch.object(
+                actions, "_open_more_menu", new_callable=AsyncMock, return_value=False
+            ),
+            patch.object(
+                PageNavigator, "_navigate_to_page", new_callable=AsyncMock
+            ) as mock_nav,
+            patch.object(
+                actions,
+                "_submit_invite_dialog",
+                new_callable=AsyncMock,
+                return_value=(True, False, None),
+            ) as mock_submit,
+            patch.object(
+                actions,
+                "_invitation_is_pending",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == "pending"
+        assert "not confirmed" in result["message"]
+        mock_nav.assert_not_awaited()
+        mock_submit.assert_not_awaited()
 
     async def test_follow_only_after_more_does_not_send(self, mock_page):
         """Pending or genuinely follow-only profile: invite anchor never

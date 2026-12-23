@@ -318,6 +318,54 @@ def pending_top_card(labels: Labels) -> str:
 """
 
 
+def site_root_connect_top_card(labels: Labels) -> str:
+    """Connect as a labeled link to the site root, before Message.
+
+    Mirrors a live dump of 2026-12-23: no invite anchor anywhere, Connect an
+    ``<a aria-label href="https://www.linkedin.com/">`` in the primary slot.
+    """
+    return f"""
+<section>
+  <h1>Sam</h1>
+  <div>
+    <a href="https://www.linkedin.com/" aria-disabled="false"
+      aria-label="{labels.connect}">{labels.connect}</a>
+    <a href="/messaging/compose/?profileUrn=urn%3Ali%3Afsd_profile%3AGGG"
+      aria-disabled="false">{labels.message}</a>
+    <button aria-expanded="false">{labels.more}</button>
+  </div>
+</section>"""
+
+
+def site_root_pending_top_card(labels: Labels) -> str:
+    """The same profile once invited: the same link shape, after Message."""
+    return f"""
+<section>
+  <h1>Sam</h1>
+  <div>
+    <a href="/messaging/compose/?profileUrn=urn%3Ali%3Afsd_profile%3AGGG"
+      aria-disabled="false">{labels.message}</a>
+    <a href="https://www.linkedin.com/" aria-disabled="false"
+      aria-label="{labels.pending}">{labels.pending}</a>
+    <button aria-expanded="false">{labels.more}</button>
+  </div>
+</section>"""
+
+
+def external_labeled_link_top_card(labels: Labels) -> str:
+    """A labeled link to another site's root is not LinkedIn's own control."""
+    return f"""
+<section>
+  <h1>Sam</h1>
+  <div>
+    <a href="/messaging/compose/?profileUrn=urn%3Ali%3Afsd_profile%3AHHH"
+      aria-disabled="false">{labels.message}</a>
+    <a href="https://example.com/" aria-label="{labels.follow}">{labels.follow}</a>
+    <button aria-expanded="false">{labels.more}</button>
+  </div>
+</section>"""
+
+
 def connectable_top_card(labels: Labels) -> str:
     """The vanityName invite anchor for *this* user, which is the write gate."""
     return f"""
@@ -535,6 +583,9 @@ STATE_CASES: tuple[tuple[str, Build, ConnectionState], ...] = (
         "incoming_request",
     ),
     ("pending", pending_top_card, "pending"),
+    # The shape alone cannot say which of the two it is; the sent page does.
+    ("site_root_connect", site_root_connect_top_card, "pending"),
+    ("site_root_pending", site_root_pending_top_card, "pending"),
     ("already_connected", connected_top_card, "already_connected"),
     ("follow_only", follow_only_top_card, "follow_only"),
     ("unavailable", restricted_top_card, "unavailable"),
@@ -659,6 +710,33 @@ class TestActionChoiceIsStructural:
             (False, None),
             lambda page, html: _click(page, html, OPEN_MORE_BUTTON_JS),
         )
+
+
+SITE_ROOT_CASES: tuple[tuple[str, Build, bool], ...] = (
+    ("site-root-connect", site_root_connect_top_card, True),
+    ("site-root-pending", site_root_pending_top_card, True),
+    ("pending-links-to-the-profile", pending_top_card, False),
+    ("labeled-link-to-another-site", external_labeled_link_top_card, False),
+    ("invite-anchor", connectable_top_card, False),
+    ("no-labeled-link", connected_top_card, False),
+)
+
+
+class TestSiteRootActionAnchor:
+    """A labeled link to LinkedIn's own root is told from every other link."""
+
+    @pytest.mark.parametrize(
+        ("build", "expected"),
+        [(build, expected) for _id, build, expected in SITE_ROOT_CASES],
+        ids=[case_id for case_id, _build, _expected in SITE_ROOT_CASES],
+    )
+    async def test_signal_is_the_same_in_every_locale(self, dom_page, build, expected):
+        async def read(page, html: str) -> bool:
+            await page.set_content(_page_html(html))
+            signals = await _actions(page)._read_action_signals(USER)
+            return signals.has_site_root_action_anchor
+
+        await _in_every_locale(dom_page, build, expected, read)
 
 
 class TestConnectUnderMore:

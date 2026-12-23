@@ -90,6 +90,15 @@ class ActionSignals:
     finds no top-card root on incoming profiles (they have no Message
     button) and would otherwise mis-anchor on sidebar cards."""
 
+    has_site_root_action_anchor: bool = False
+    """At least one labeled ``<a>`` in the action root links to LinkedIn's
+    own root (``https://www.linkedin.com/``). LinkedIn draws both Connect
+    and Pending this way on some accounts, with no vanityName invite anchor
+    anywhere (live dumps of 2026-12-23: Connect before the Message anchor,
+    Pending after it, the same attributes on both). The shape therefore
+    reads as ``pending`` and cannot say which of the two it is; only the
+    sent-invitations page can, and ``connect_with_person`` asks it."""
+
 
 def detect_connection_state(signals: ActionSignals) -> ConnectionState:
     """Determine the relationship state for a profile from structural signals.

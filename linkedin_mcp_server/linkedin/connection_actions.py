@@ -206,6 +206,7 @@ ACTION_SIGNALS_JS = (
   let hasComposeInActionRoot = false;
   let hasLabeledActionButton = false;
   let hasLabeledActionAnchor = false;
+  let hasSiteRootActionAnchor = false;
   if (actionRoot) {
     hasComposeInActionRoot =
       !!actionRoot.querySelector('a[href*="/messaging/compose/"]');
@@ -216,9 +217,15 @@ ACTION_SIGNALS_JS = (
       }
     }
     for (const a of actionRoot.querySelectorAll('a')) {
-      if (a.hasAttribute('aria-label')) {
-        hasLabeledActionAnchor = true;
-        break;
+      if (!a.hasAttribute('aria-label')) continue;
+      hasLabeledActionAnchor = true;
+      try {
+        const target = new URL(a.getAttribute('href') || '#', location.href);
+        if (target.origin === location.origin && target.pathname === '/') {
+          hasSiteRootActionAnchor = true;
+        }
+      } catch (e) {
+        // An href that is not a URL is not the site root.
       }
     }
   }
@@ -229,6 +236,7 @@ ACTION_SIGNALS_JS = (
     hasEditIntro,
     hasLabeledActionButton,
     hasLabeledActionAnchor,
+    hasSiteRootActionAnchor,
     hasIncomingActionRow: !!findIncomingActionRow(main),
   };
 })
@@ -602,6 +610,7 @@ class ConnectionActions:
             has_labeled_action_button=bool(data.get("hasLabeledActionButton")),
             has_labeled_action_anchor=bool(data.get("hasLabeledActionAnchor")),
             has_incoming_action_row=bool(data.get("hasIncomingActionRow")),
+            has_site_root_action_anchor=bool(data.get("hasSiteRootActionAnchor")),
         )
 
     async def _read_signals_under_more(
@@ -870,9 +879,12 @@ class ConnectionActions:
         (vanityName invite anchor, edit-intro anchor) and ARIA-attribute
         presence on top-card buttons (`aria-label` for primary actions,
         `aria-expanded` for the More-menu opener). The deeplink-submit
-        path is gated strictly on `has_invite_anchor=True` *after* the
-        More menu was read, so Pending and follow-only profiles
-        cannot trigger a write. If a note was requested but no invite
+        path is gated on `has_invite_anchor=True` *after* the More menu
+        was read, so Pending and follow-only profiles cannot trigger a
+        write. The one other way through is a labeled link to LinkedIn's
+        own root, which is how some accounts are shown Connect: it sends
+        only when the sent page lists no invitation, and counts as sent
+        only once that page lists one. If a note was requested but no invite
         anchor is visible, the custom-invite deeplink may still be opened
         only as a non-submitting note-quota probe. Sending itself uses the
         ``/preload/custom-invite/?vanityName=`` deeplink, which works
@@ -917,6 +929,17 @@ class ConnectionActions:
         ) and await self._invitation_is_pending(username)
         if confirmed_pending:
             state = "pending"
+        # LinkedIn also draws Connect as a labeled link to its own root, the
+        # shape Pending has there too, and exposes no invite anchor at all.
+        # With no invitation on the sent page it is Connect. Any other labeled
+        # link the sent page does not back up stays an unconfirmed pending.
+        site_root_connect = (
+            state == "pending"
+            and not confirmed_pending
+            and signals.has_site_root_action_anchor
+        )
+        if site_root_connect:
+            state = "connectable"
         if state == "already_connected":
             return _connection_result(
                 url,
@@ -993,7 +1016,7 @@ class ConnectionActions:
         # deeplink only as a non-submitting probe so we can report the Premium
         # note-quota block without accidentally sending from a follow-only or
         # otherwise unavailable profile.
-        if not signals.has_invite_anchor:
+        if not signals.has_invite_anchor and not site_root_connect:
             if note:
                 logger.info(
                     "No visible invite anchor for %s; probing custom-invite deeplink "
@@ -1035,6 +1058,27 @@ class ConnectionActions:
                 url,
                 "connect_unavailable",
                 "LinkedIn did not open a usable invite dialog for this profile.",
+                profile=page_text,
+            )
+
+        if site_root_connect:
+            # Pending has the shape Connect had, so the top card cannot show
+            # that the invitation landed. Only the sent page is evidence.
+            await asyncio.sleep(3.0)
+            if not await self._invitation_is_pending(username):
+                return _connection_result(
+                    url,
+                    "send_failed",
+                    "Submitted the invite dialog but the sent invitations do "
+                    "not list it.",
+                    note_sent=note_sent,
+                    profile=page_text,
+                )
+            return _connection_result(
+                url,
+                "connected",
+                "Connection request sent. State after send: pending.",
+                note_sent=note_sent,
                 profile=page_text,
             )
 
