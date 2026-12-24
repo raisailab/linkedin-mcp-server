@@ -153,6 +153,7 @@ class EnvironmentKeys:
     LINKEDIN_MCP_CHECK_FOR_UPDATES = "LINKEDIN_MCP_CHECK_FOR_UPDATES"
     LINKEDIN_MCP_HTTP_TOKEN = "LINKEDIN_MCP_HTTP_TOKEN"
     LINKEDIN_MCP_ALLOW_UNAUTHENTICATED_HTTP = "LINKEDIN_MCP_ALLOW_UNAUTHENTICATED_HTTP"
+    LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP = "LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP"
 
 
 # What ``manifest.json`` fills from ``user_config``, and the exact string each
@@ -655,6 +656,16 @@ SETTINGS: tuple[Setting, ...] = (
             blank="unset",
         ),
         apply=_server("allow_unauthenticated_http"),
+    ),
+    Setting(
+        # Environment only: it hands whoever holds the HTTP token the login
+        # browser and the stored session, checked in AppConfig.validate().
+        env=Env(
+            EnvironmentKeys.LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP,
+            _flag,
+            blank="unset",
+        ),
+        apply=_server("login_view_over_http"),
     ),
     Setting(
         env=Env(EnvironmentKeys.SLOW_MO, _integer),

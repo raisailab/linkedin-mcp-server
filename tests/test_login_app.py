@@ -210,6 +210,48 @@ class TestWhoIsOfferedTheView:
         assert result.is_error and view is None
         assert login.calls == []
 
+    async def test_an_http_server_offers_it_to_the_token_holder_when_told_to(
+        self, login: StandInLogin, monkeypatch: pytest.MonkeyPatch
+    ):
+        server = get_config().server
+        monkeypatch.setattr(server, "transport", "streamable-http")
+        monkeypatch.setattr(server, "login_view_over_http", True)
+        async with _ui_client(create_mcp_server()) as ui:
+            refused, view = await _open(ui)
+            assert refused.is_error and view is None
+            assert "sign_out" not in {tool.name for tool in await ui.list_tools()}
+        monkeypatch.setattr(server, "http_token", "t" * 40)
+        async with _ui_client(create_mcp_server()) as ui:
+            _, view = await _open(ui)
+            assert view is not None
+            await _until(ui, view, "image")
+            login.finish.set()
+
+    async def test_sign_out_ends_a_running_login_and_deletes_the_session(
+        self,
+        login: StandInLogin,
+        isolate_profile_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        server = get_config().server
+        monkeypatch.setattr(server, "transport", "streamable-http")
+        monkeypatch.setattr(server, "login_view_over_http", True)
+        monkeypatch.setattr(server, "http_token", "t" * 40)
+        async with _ui_client(create_mcp_server()) as ui:
+            _, view = await _open(ui)
+            assert view is not None
+            await _until(ui, view, "image")
+            gone = await ui.call_tool_mcp("sign_out", {})
+            assert not gone.is_error, _text(gone)
+            assert login.cancelled
+            _make_auth_ready(isolate_profile_dir)
+            assert not (await ui.call_tool_mcp("sign_out", {})).is_error
+            assert not source_state_path(isolate_profile_dir).exists()
+            # And the member can sign in again.
+            _, again = await _open(ui)
+            assert again is not None
+            login.finish.set()
+
     async def test_a_docker_profile_without_a_persistent_mount_gets_its_remedy(
         self, login: StandInLogin, monkeypatch: pytest.MonkeyPatch
     ):

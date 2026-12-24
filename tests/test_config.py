@@ -1557,6 +1557,18 @@ _CASES: dict[str, _Cases] = {
             "ture": REFUSED,
         },
     ),
+    "LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP": _Cases(
+        "flag",
+        ("server.login_view_over_http",),
+        env={
+            None: KEEP,
+            "": KEEP,
+            " ": KEEP,
+            "false": False,
+            "true": True,
+            "ture": REFUSED,
+        },
+    ),
     "SLOW_MO": _Cases(
         "number",
         ("browser.slow_mo",),

@@ -4543,6 +4543,12 @@ def current_login_attempt() -> LoginAttempt | None:
     return _state.login_attempt
 
 
+async def forget_account_restriction() -> None:
+    """After the session was deleted: the next sign-in may be another account."""
+    async with _lock:
+        _state.account_restricted = False
+
+
 async def stop_login() -> None:
     """Cancel this process's login and auto-import, and await their cleanup.
 

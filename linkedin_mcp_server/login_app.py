@@ -21,8 +21,13 @@ connection can list and call app-only tools. So the view is offered only where
 one trusted peer holds the connection: the Direct role over stdio, to a client
 that declared the MCP Apps extension. That client, Claude Desktop for one, is
 trusted to keep app-only tools out of the model's tool list and ``_meta`` and
-the app's traffic out of the model's context. An HTTP transport is never
-eligible, since any local process could connect and ask for a grant.
+the app's traffic out of the model's context. An HTTP transport is not
+eligible by itself, since any local process could connect and ask for a grant.
+``LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP`` makes it so for an application that hosts
+this server for one member and draws the view itself. It needs the HTTP token,
+so the token's holder is then the one trusted peer: it must keep the grant, the
+images and the typed text away from models and logs. ``sign_out`` is offered
+with it, so that application can also end the session it started.
 
 Relay. Claude Desktop runs one stdio entry as two server processes, so the
 app's view calls can land in a process that does not hold the attempt. Each
@@ -63,14 +68,17 @@ from linkedin_mcp_server.bootstrap import (
     current_login_generation,
     docker_auth_remedy,
     docker_dead_generation,
+    forget_account_restriction,
     get_runtime_policy,
     running_login_attempt,
     session_files_ready,
     start_login_if_needed,
+    stop_login,
 )
 from linkedin_mcp_server.config import get_config
 from linkedin_mcp_server import login_relay
 from linkedin_mcp_server.error_handler import (
+    CodedToolError,
     ErrorCode,
     error_result,
     raise_tool_error,
@@ -102,6 +110,8 @@ LOGIN_VIEW_URI = "ui://linkedin-mcp/login.html"
 #: Where ``login_view_attach`` puts the grant: result ``_meta``, never content.
 VIEW_META_KEY = "linkedin.dev/login-view"
 GRANT_LIFETIME_S = 30 * 60.0
+#: How long ``sign_out`` waits for the profile a closing browser still holds.
+_SIGN_OUT_WAIT_S = 15.0
 #: How long a grant still reads the outcome after its attempt ended.
 STATUS_TAIL_S = 120.0
 
@@ -189,8 +199,21 @@ def login_app_offered() -> bool:
 
 
 def _transport_allows_view() -> bool:
-    """Whether this server may show a sign-in view at all: offered, over stdio."""
-    return login_app_offered() and get_config().server.transport == "stdio"
+    """Whether this server may show a sign-in view at all: offered, to a trusted peer."""
+    server = get_config().server
+    return login_app_offered() and (
+        server.transport == "stdio" or _hosted_by_an_application()
+    )
+
+
+def _hosted_by_an_application() -> bool:
+    """Whether the HTTP token's holder was given the sign-in view."""
+    server = get_config().server
+    return (
+        server.transport == "streamable-http"
+        and server.login_view_over_http
+        and server.http_token is not None
+    )
 
 
 def view_available(ctx: Context | None) -> bool:
@@ -653,6 +676,42 @@ def register_login_app(mcp: FastMCP, *, tool_timeout: float) -> None:
         return _envelope(result)
 
     login_relay.install(answer_relayed, status_tail_s=lambda: STATUS_TAIL_S)
+
+    if _hosted_by_an_application():
+
+        @mcp.tool(
+            name="sign_out",
+            timeout=tool_timeout,
+            title="Sign out of LinkedIn",
+            annotations={"destructiveHint": True, "openWorldHint": False},
+            tags={"session"},
+            app=AppConfig(visibility=["app"]),
+        )
+        async def sign_out() -> dict[str, str]:
+            """End a running sign-in and delete the stored LinkedIn session."""
+            from linkedin_mcp_server.session_state import clear_auth_state
+            from linkedin_mcp_server.drivers.browser import (
+                close_browser,
+                get_profile_dir,
+            )
+
+            try:
+                await stop_login()
+                await close_browser()
+                cleared = await asyncio.to_thread(
+                    clear_auth_state, get_profile_dir(), wait_seconds=_SIGN_OUT_WAIT_S
+                )
+            except RuntimeError as exc:
+                # The profile is still held: nothing was deleted.
+                raise CodedToolError(str(exc), ErrorCode.BROWSER_BUSY) from exc
+            except Exception as exc:
+                raise_tool_error(exc, "sign_out")
+            if not cleared:
+                raise CodedToolError(
+                    "Part of the session could not be deleted.", ErrorCode.INTERNAL
+                )
+            await forget_account_restriction()
+            return {"status": "signed_out"}
 
     @mcp.tool(
         name="login_view_attach",

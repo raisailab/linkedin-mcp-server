@@ -164,6 +164,7 @@ Use `$env:USERPROFILE\.linkedin-mcp` when constructing the host path outside JSO
 | `HTTP_PATH` | `/mcp` | HTTP server path (for streamable-http transport) |
 | `LINKEDIN_MCP_HTTP_TOKEN` | - | Bearer token HTTP clients must send as `Authorization: Bearer <token>`, at least 32 characters. Required for HTTP mode in Docker. Use this variable in Docker rather than `--http-token-file`: a read-only secrets mount often reports mode `0444`, which the file check refuses. |
 | `LINKEDIN_MCP_ALLOW_UNAUTHENTICATED_HTTP` | `false` | Unsafe: serve HTTP beyond loopback without a token. Only for a port that something else restricts. |
+| `LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP` | `false` | For an application that hosts this server for one member: whoever holds the HTTP token may show the sign-in view and sign out. Needs `LINKEDIN_MCP_HTTP_TOKEN`. |
 | `SLOW_MO` | `0` | Delay between browser actions in ms (debugging) |
 | `HEADLESS` | `false` | Docker runs full headed Chromium on a virtual display. Set `true` only for Chromium's real headless mode, which identifies itself as `HeadlessChrome`. |
 | `DAEMON_ENABLED` | `false` | The experimental shared-browser daemon is ignored in Docker. |

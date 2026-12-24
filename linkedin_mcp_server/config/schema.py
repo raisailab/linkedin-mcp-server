@@ -461,6 +461,9 @@ class ServerConfig:
     # Serve HTTP beyond loopback without a token. Unsafe, and for an operator
     # who restricts the port by other means.
     allow_unauthenticated_http: bool = False
+    # Offer the sign-in view and `sign_out` to the one application that holds
+    # the HTTP token. Never without that token.
+    login_view_over_http: bool = False
     tool_timeout_seconds: float = DEFAULT_TOOL_TIMEOUT_SECONDS
     # Serve every stdio client from one browser-owning process instead of
     # giving each its own. Off while the supervision and liveness work is
@@ -524,6 +527,12 @@ class AppConfig:
 
     def _validate_transport_config(self) -> None:
         """Validate transport configuration is consistent."""
+        if self.server.login_view_over_http and self.server.http_token is None:
+            raise ConfigurationError(
+                "LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP needs a client token: whoever "
+                "reaches the sign-in view can use the LinkedIn session. Set "
+                "LINKEDIN_MCP_HTTP_TOKEN or --http-token-file."
+            )
         if not self.server.host:
             raise ConfigurationError("HTTP transport requires a valid host")
         if not self.server.port:

@@ -258,6 +258,7 @@ MEANINGS: dict[str, dict[str, object]] = {
     },
     _Keys.HEADLESS: _ON_OFF,
     _Keys.LINKEDIN_MCP_ALLOW_UNAUTHENTICATED_HTTP: _ON_OFF,
+    _Keys.LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP: _ON_OFF,
     _Keys.AUTO_IMPORT_FROM_BROWSER: _ON_OFF,
     _Keys.DAEMON_ENABLED: _ON_OFF,
     _Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES: _ON_OFF,
@@ -360,6 +361,12 @@ CHOICE_PATHS: dict[str, dict[str, Reading]] = {
         _Keys.LINKEDIN_MCP_ALLOW_UNAUTHENTICATED_HTTP: _through_variable(
             _Keys.LINKEDIN_MCP_ALLOW_UNAUTHENTICATED_HTTP,
             _field("server", "allow_unauthenticated_http"),
+        ),
+    },
+    _Keys.LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP: {
+        _Keys.LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP: _through_variable(
+            _Keys.LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP,
+            _field("server", "login_view_over_http"),
         ),
     },
     _Keys.AUTO_IMPORT_FROM_BROWSER: {

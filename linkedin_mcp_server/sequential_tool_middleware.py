@@ -36,7 +36,9 @@ logger = logging.getLogger(__name__)
 #: browser open. Only a tool whose body cannot reach Chromium belongs here:
 #: anything else would drive the profile unserialized. A tool from the remote
 #: catalog (`is_remote`) is treated the same way: its body is an HTTP request.
-_BROWSERLESS_TOOLS = frozenset({"get_session_status"})
+#: ``sign_out`` takes the profile itself: a running login holds it, so waiting
+#: here for the lease would wait for the very login it is asked to end.
+_BROWSERLESS_TOOLS = frozenset({"get_session_status", "sign_out"})
 
 
 class SequentialToolExecutionMiddleware(Middleware):
