@@ -65,6 +65,18 @@
       "description": "Extract profile URLs from LinkedIn sidebar recommendation sections on a profile page"
     },
     {
+      "name": "get_my_connections",
+      "description": "List your own connections, most recently added first, with the date they connected"
+    },
+    {
+      "name": "get_sent_invitations",
+      "description": "List the connection requests you sent that are still pending, newest first"
+    },
+    {
+      "name": "get_my_followers",
+      "description": "List the people who follow your own profile"
+    },
+    {
       "name": "get_company_profile",
       "description": "Extract comprehensive company information and details. About-section references may include a company_urn entry carrying the numeric id LinkedIn's people-search uses in its currentCompany URL facet."
     },

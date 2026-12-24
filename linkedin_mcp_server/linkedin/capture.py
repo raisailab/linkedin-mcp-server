@@ -92,6 +92,7 @@ class CaptureMode(Flag):
     JOB_POSTING = auto()
     WHEEL_LOAD = auto()
     SETTLE = auto()
+    PROFILE_ROWS = auto()
 
 
 @dataclass(frozen=True)
@@ -557,7 +558,7 @@ class SectionCapture:
         # Employee text hydrates after the company header. The profile anchors
         # are the only stable structural signal that the listing has arrived.
         # Empty and restricted listings are common, so keep the shorter timeout.
-        if CaptureMode.COMPANY_PEOPLE in plan.mode:
+        if plan.mode & (CaptureMode.COMPANY_PEOPLE | CaptureMode.PROFILE_ROWS):
             try:
                 await self._session.page.wait_for_function(
                     """() => {
@@ -568,7 +569,7 @@ class SectionCapture:
                     timeout=5000,
                 )
             except PlaywrightTimeoutError:
-                logger.debug("Company people listing did not appear on %s", url)
+                logger.debug("People listing did not appear on %s", url)
 
         if CaptureMode.DETAILS in plan.mode:
             try:
@@ -654,8 +655,8 @@ class SectionCapture:
             await self._session.scroll_body(pause_time=0.5, max_scrolls=scrolls)
 
         # Checked after the read's own scroll, which can bring back a pager
-        # the click loop saw gone.
-        if CaptureMode.COMPANY_PEOPLE in plan.mode:
+        # the click loop saw gone. A list loaded by the wheel may keep one too.
+        if plan.mode & (CaptureMode.COMPANY_PEOPLE | CaptureMode.PROFILE_ROWS):
             pager_error = await self._pager_outlasted(clicks, ended=ended)
 
         raw_result = await self._content._extract_root_content(["main"])

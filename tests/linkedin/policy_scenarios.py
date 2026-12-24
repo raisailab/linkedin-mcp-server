@@ -252,10 +252,11 @@ def _root(text: str, references: list[dict[str, str]] | None = None) -> dict[str
     }
 
 
-def _script_absent_show_more(page: ScriptedPage) -> None:
-    """Script a company /people/ "Show more results" pager the list does not show.
+def _script_absent_show_more(page: ScriptedPage, looks: int = 2) -> None:
+    """Script a "Show more results" pager the list does not show.
 
-    The pager is looked for in the click loop and again after the final scroll.
+    A company /people/ list looks for it in the click loop and again after the
+    final scroll; a wheel-loaded network list only after the scroll.
     """
     page.declare_locator("main button", "show_more")
     page.declare_derived(
@@ -263,7 +264,7 @@ def _script_absent_show_more(page: ScriptedPage) -> None:
         "filter:^Show more results\\b/re.IGNORECASE|re.UNICODE",
         "show_more.filtered",
     )
-    page.script("show_more.filtered.count", 0, 0)
+    page.script("show_more.filtered.count", *([0] * looks))
 
 
 async def _generic_capture_scenario(
@@ -1113,6 +1114,28 @@ async def _single_capture_facade_scenario(method: str) -> dict[str, Any]:
     )
 
 
+async def _network_scenario() -> dict[str, Any]:
+    recorder = TraceRecorder("read_network__baseline", _COMMON_ALLOWED)
+    clock = FakeClock(recorder)
+    page = _page(recorder).script("evaluate:root_content", _root("Ada\nConnected"))
+    # One batch lands, then three rounds without growth end the list.
+    page.script("evaluate:wheel_load_text_length", 100, 200, 200, 200, 200)
+    page.script(
+        "evaluate:network_people",
+        [{"href": "https://www.linkedin.com/in/ada-lovelace/", "name": "Ada"}],
+    )
+    _script_absent_show_more(page, looks=1)
+    extractor = _extractor(page)
+    async with boundaries(recorder, clock):
+        with recorder.context("read_network"):
+            result = await extractor.read_network("connections")
+    page.assert_clean()
+    return recorder.trace(
+        {"method": "read_network", "arguments": {"section": "connections"}},
+        _complete_mapping_result(result, section_names=list(result["sections"])),
+    )
+
+
 async def _single_capture_error_scenario() -> dict[str, Any]:
     recorder = TraceRecorder("read_job__capture_error", _COMMON_ALLOWED)
     clock = FakeClock(recorder)
@@ -1472,6 +1495,7 @@ TOOL_FACADE_METHODS = {
     "unsave_job",
     "read_company",
     "read_job",
+    "read_network",
     "read_person",
     "search_companies",
     "search_conversations",
@@ -1557,6 +1581,7 @@ async def build_policy_traces() -> dict[str, dict[str, Any]]:
         "connect.json": await _connect_scenario(),
         "get-my-profile.json": await _get_my_profile_scenario(),
         "sidebar-profiles.json": await _sidebar_scenario(),
+        "network.json": await _network_scenario(),
         "company-employees.json": await _single_capture_facade_scenario(
             "get_company_employees"
         ),

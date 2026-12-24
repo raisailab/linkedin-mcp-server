@@ -84,6 +84,10 @@
         "coroutine": true,
         "signature": "(self, job_id: 'str') -> 'dict[str, Any]'"
       },
+      "read_network": {
+        "coroutine": true,
+        "signature": "(self, section: 'NetworkSection', max_scrolls: 'int' = 5) -> 'dict[str, Any]'"
+      },
       "read_person": {
         "coroutine": true,
         "signature": "(self, username: 'str', requested: 'set[str]', callbacks: 'ProgressCallback | None' = None, max_scrolls: 'int | None' = None, *, main_profile_already_loaded: 'bool' = False, allow_self_alias: 'bool' = False) -> 'dict[str, Any]'"
@@ -146,6 +150,7 @@
       "get_sidebar_profiles",
       "read_company",
       "read_job",
+      "read_network",
       "read_person",
       "reply_to_conversation",
       "save_job",
@@ -542,6 +547,44 @@
           "type": "object"
         }
       },
+      "get_my_connections": {
+        "input": {
+          "additionalProperties": false,
+          "properties": {
+            "max_scrolls": {
+              "default": 5,
+              "description": "How far to scroll (1-20, default 5). The page opens with\nabout 20 people and each scroll adds 10 or more.",
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "output": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "get_my_followers": {
+        "input": {
+          "additionalProperties": false,
+          "properties": {
+            "max_scrolls": {
+              "default": 5,
+              "description": "How far to scroll (1-20, default 5). The page opens with\nabout 20 people and each scroll adds 10 or more.",
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "output": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
       "get_my_profile": {
         "input": {
           "additionalProperties": false,
@@ -646,6 +689,25 @@
                 "archived"
               ],
               "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "output": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "get_sent_invitations": {
+        "input": {
+          "additionalProperties": false,
+          "properties": {
+            "max_scrolls": {
+              "default": 5,
+              "description": "How far to scroll (1-20, default 5). The page opens with\nabout 20 people and each scroll adds 10 or more.",
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "type": "object"

@@ -24,6 +24,7 @@ from linkedin_mcp_server.linkedin.job_policy import EasyApplyAnswer, JobsTracker
 from linkedin_mcp_server.linkedin.jobs import JobReader
 from linkedin_mcp_server.linkedin.message_sender import MessageSender
 from linkedin_mcp_server.linkedin.navigation import PageNavigator
+from linkedin_mcp_server.linkedin.network import NetworkReader, NetworkSection
 from linkedin_mcp_server.linkedin.person import PersonReader
 from linkedin_mcp_server.linkedin.posts import PostSearch
 from linkedin_mcp_server.linkedin.profile_page import ProfilePageReader
@@ -59,6 +60,7 @@ class LinkedInExtractor:
         self._message_sender = message_sender
         self._person = person
         self._company = CompanyReader(session, capture)
+        self._network = NetworkReader(session, capture)
         self._connection = ConnectionActions(
             session,
             navigator,
@@ -139,6 +141,12 @@ class LinkedInExtractor:
     async def get_sidebar_profiles(self, username: str) -> dict[str, Any]:
         """Extract profile links from sidebar sections on a profile page."""
         return await self._person.get_sidebar_profiles(username)
+
+    async def read_network(
+        self, section: NetworkSection, max_scrolls: int = 5
+    ) -> dict[str, Any]:
+        """Read one list of the member's own network, newest first."""
+        return await self._network.read_network(section, max_scrolls)
 
     async def read_company(
         self,

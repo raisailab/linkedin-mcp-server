@@ -1,0 +1,231 @@
+{
+  "call": {
+    "arguments": {
+      "section": "connections"
+    },
+    "method": "read_network"
+  },
+  "events": [
+    {
+      "call": "read_network",
+      "callback_id": "callback-1",
+      "event": "framenavigated",
+      "kind": "listener.add"
+    },
+    {
+      "call": "read_network",
+      "extra": {
+        "target_url": "https://www.linkedin.com/mynetwork/invite-connect/connections/",
+        "wait_until": "domcontentloaded"
+      },
+      "kind": "boundary.trace",
+      "label": "extractor-before-goto"
+    },
+    {
+      "call": "read_network",
+      "kind": "navigate",
+      "landed_url": "https://www.linkedin.com/mynetwork/invite-connect/connections/",
+      "requested_url": "https://www.linkedin.com/mynetwork/invite-connect/connections/",
+      "timeout_ms": 30000,
+      "wait_until": "domcontentloaded"
+    },
+    {
+      "call": "read_network",
+      "description": "goto https://www.linkedin.com/mynetwork/invite-connect/connections/",
+      "kind": "boundary.stabilize",
+      "result": null
+    },
+    {
+      "call": "read_network",
+      "extra": {
+        "target_url": "https://www.linkedin.com/mynetwork/invite-connect/connections/",
+        "wait_until": "domcontentloaded"
+      },
+      "kind": "boundary.trace",
+      "label": "extractor-after-goto"
+    },
+    {
+      "call": "read_network",
+      "kind": "boundary.auth_quick",
+      "result": null
+    },
+    {
+      "call": "read_network",
+      "callback_id": "callback-1",
+      "event": "framenavigated",
+      "kind": "listener.remove"
+    },
+    {
+      "call": "read_network",
+      "kind": "boundary.rate_limit"
+    },
+    {
+      "call": "read_network",
+      "kind": "wait_for_selector",
+      "operation": "main",
+      "selector": "main",
+      "state": "visible",
+      "timeout_ms": null
+    },
+    {
+      "call": "read_network",
+      "dismissed": false,
+      "kind": "boundary.modal"
+    },
+    {
+      "arg": null,
+      "call": "read_network",
+      "kind": "wait_for_function",
+      "operation": "company_people_ready",
+      "program_digest": "6615c14bd135",
+      "timeout_ms": 5000
+    },
+    {
+      "call": "read_network",
+      "kind": "mouse.move",
+      "x": 640,
+      "y": 360
+    },
+    {
+      "call": "read_network",
+      "kind": "evaluate",
+      "operation": "wheel_load_text_length",
+      "program_digest": "095957826b5e"
+    },
+    {
+      "call": "read_network",
+      "delta_x": 0,
+      "delta_y": 2000,
+      "kind": "mouse.wheel"
+    },
+    {
+      "call": "read_network",
+      "kind": "sleep",
+      "reason": "sleep",
+      "seconds": 1.5
+    },
+    {
+      "call": "read_network",
+      "kind": "evaluate",
+      "operation": "wheel_load_text_length",
+      "program_digest": "095957826b5e"
+    },
+    {
+      "call": "read_network",
+      "delta_x": 0,
+      "delta_y": 2000,
+      "kind": "mouse.wheel"
+    },
+    {
+      "call": "read_network",
+      "kind": "sleep",
+      "reason": "sleep",
+      "seconds": 1.5
+    },
+    {
+      "call": "read_network",
+      "kind": "evaluate",
+      "operation": "wheel_load_text_length",
+      "program_digest": "095957826b5e"
+    },
+    {
+      "call": "read_network",
+      "delta_x": 0,
+      "delta_y": 2000,
+      "kind": "mouse.wheel"
+    },
+    {
+      "call": "read_network",
+      "kind": "sleep",
+      "reason": "sleep",
+      "seconds": 1.5
+    },
+    {
+      "call": "read_network",
+      "kind": "evaluate",
+      "operation": "wheel_load_text_length",
+      "program_digest": "095957826b5e"
+    },
+    {
+      "call": "read_network",
+      "delta_x": 0,
+      "delta_y": 2000,
+      "kind": "mouse.wheel"
+    },
+    {
+      "call": "read_network",
+      "kind": "sleep",
+      "reason": "sleep",
+      "seconds": 1.5
+    },
+    {
+      "call": "read_network",
+      "kind": "evaluate",
+      "operation": "wheel_load_text_length",
+      "program_digest": "095957826b5e"
+    },
+    {
+      "actual_scrolls": 2,
+      "call": "read_network",
+      "kind": "boundary.scroll_body",
+      "max_scrolls": 5,
+      "pause_time": 0.5
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.create",
+      "locator": "show_more",
+      "parent": null,
+      "selector": "main button"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.derive",
+      "locator": "show_more.filtered",
+      "operation": "filter:^Show more results\\b/re.IGNORECASE|re.UNICODE",
+      "parent": "show_more"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.count",
+      "locator": "show_more.filtered"
+    },
+    {
+      "arg": {
+        "selectors": [
+          "main"
+        ]
+      },
+      "call": "read_network",
+      "kind": "evaluate",
+      "operation": "root_content",
+      "program_digest": "e6b2be4ebddd"
+    },
+    {
+      "call": "read_network",
+      "kind": "evaluate",
+      "operation": "network_people",
+      "program_digest": "a9ba46c7f041"
+    }
+  ],
+  "result": {
+    "references": {
+      "connections": [
+        {
+          "kind": "person",
+          "text": "Ada",
+          "url": "/in/ada-lovelace/"
+        }
+      ]
+    },
+    "section_names": [
+      "connections"
+    ],
+    "sections": {
+      "connections": "Ada\nConnected"
+    },
+    "url": "https://www.linkedin.com/mynetwork/invite-connect/connections/"
+  },
+  "scenario": "read_network__baseline",
+  "schema_version": 1
+}

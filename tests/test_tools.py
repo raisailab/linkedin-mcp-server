@@ -63,6 +63,7 @@ def _make_mock_extractor(result: dict) -> MagicMock:
     mock.reply_to_conversation = AsyncMock(return_value=result)
     mock.get_my_profile = AsyncMock(return_value=result)
     mock.search_companies = AsyncMock(return_value=result)
+    mock.read_network = AsyncMock(return_value=result)
     mock.search_posts = AsyncMock(return_value=result)
     mock.get_company_employees = AsyncMock(return_value=result)
     mock.extract_page = AsyncMock(
@@ -72,7 +73,15 @@ def _make_mock_extractor(result: dict) -> MagicMock:
     return mock
 
 
-_TOOL_MODULES = ("person", "company", "job", "messaging", "feed", "post")
+_TOOL_MODULES = (
+    "person",
+    "network",
+    "company",
+    "job",
+    "messaging",
+    "feed",
+    "post",
+)
 
 
 @pytest.fixture
@@ -360,6 +369,9 @@ _A_VALID_CALL = [
     ("person", "connect_with_person", {"linkedin_username": "alice"}),
     ("person", "get_sidebar_profiles", {"linkedin_username": "alice"}),
     ("person", "get_my_profile", {}),
+    ("network", "get_my_connections", {}),
+    ("network", "get_sent_invitations", {}),
+    ("network", "get_my_followers", {}),
     ("company", "get_company_profile", {"company_name": "anthropic"}),
     ("company", "get_company_posts", {"company_name": "anthropic"}),
     ("company", "search_companies", {"keywords": "fintech"}),
@@ -3415,6 +3427,31 @@ class TestPostTools:
             await mcp.call_tool("search_posts", {"keywords": "python", "max_pages": 0})
 
 
+class TestNetworkTools:
+    @pytest.mark.parametrize(
+        ("tool_name", "section"),
+        [
+            ("get_my_connections", "connections"),
+            ("get_sent_invitations", "sent_invitations"),
+            ("get_my_followers", "followers"),
+        ],
+    )
+    async def test_each_tool_reads_its_own_list(
+        self, mock_context, serve_extractor, tool_name, section
+    ):
+        expected = {"url": "https://www.linkedin.com/", "sections": {section: "x"}}
+        mock_extractor = _make_mock_extractor(expected)
+        serve_extractor(mock_extractor)
+        from linkedin_mcp_server.tools.network import register_network_tools
+
+        mcp = FastMCP("test")
+        register_network_tools(mcp)
+
+        tool_fn = await get_tool_fn(mcp, tool_name)
+        assert await tool_fn(mock_context, max_scrolls=7) == expected
+        mock_extractor.read_network.assert_awaited_once_with(section, 7)
+
+
 class TestToolTimeouts:
     async def test_all_tools_have_global_timeout(self):
         from linkedin_mcp_server.server import create_mcp_server
@@ -3465,6 +3502,9 @@ class TestToolTimeouts:
             "get_company_posts",
             "search_companies",
             "get_company_employees",
+            "get_my_connections",
+            "get_sent_invitations",
+            "get_my_followers",
             "get_job_details",
             "get_job_apply_url",
             "search_jobs",

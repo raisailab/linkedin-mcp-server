@@ -23,6 +23,7 @@ A Model Context Protocol (MCP) server that connects AI assistants to LinkedIn. A
 - **Unsave Jobs**: Remove a job from the saved jobs through the job tracker, closed postings included
 - **Archive Jobs**: Move a job to the job tracker's archived tab
 - **Dismiss Jobs**: Dismiss a job from job search so later searches no longer show it
+- **My Network**: List your own connections, pending sent invitations and followers
 - **People Search**: Search for people by keywords, location, connection degree, current company, and mutual connections
 - **Person Posts**: Get recent activity/posts from a person's profile
 - **Company Posts**: Get recent posts from a company's LinkedIn feed

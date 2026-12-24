@@ -80,6 +80,9 @@ Give your AI agents access to LinkedIn through your own browser session. Read pr
 | `archive_conversation` | Archive a conversation by thread ID; a repeat call reports it already archived. |
 | `send_message` | Message a profile after confirmation. Threads use `reply_to_conversation`. |
 | `reply_to_conversation` | Reply inside an existing thread or InMail by thread ID. Sends after confirmation. |
+| `get_my_connections` | List your own connections, newest first, with the date they connected. |
+| `get_sent_invitations` | List the connection requests you sent that are still pending, newest first. |
+| `get_my_followers` | List the people who follow your own profile. |
 | `get_company_profile` | Read company information, with optional sections for posts and open jobs. |
 | `get_company_posts` | Read recent posts from a company's feed, with links to the original posts. |
 | `search_companies` | Find companies by keyword and return links to their LinkedIn profiles. |
