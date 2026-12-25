@@ -31,7 +31,9 @@ _PAGES: dict[NetworkSection, str] = {
 # Measured 12/2026: all three append ten rows whenever a wheel event brings the
 # end near, the first two inside ``<main>`` and followers in the body. Followers
 # also show a "Show more results" button, which is gone while a batch loads, so
-# clicking it until it is gone stops at the first load.
+# clicking it until it is gone stops at the first load. Some accounts get the
+# first two with ten rows and a "Load more" button that the wheel does not
+# trigger; the wheel loop presses that one.
 _MODE = CaptureMode.PROFILE_ROWS | CaptureMode.WHEEL_LOAD
 
 # The generic references need a label of at most 80 characters in the link. On

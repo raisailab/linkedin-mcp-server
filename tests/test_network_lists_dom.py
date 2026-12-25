@@ -115,6 +115,34 @@ def paged_page(row: str, total: int, *, autoload: bool = True) -> str:
       </script></body></html>"""
 
 
+def button_page(row: str, total: int, *, slow: int = 0, dead_after: int = 0) -> str:
+    """``<main>`` scrolls, but only its "Load more" button brings ten more rows.
+
+    Batch *slow* takes 2.5 s. From *dead_after* rows on the button does nothing.
+    """
+    return f"""<!DOCTYPE html><html lang="en"><body style="margin:0">
+      <main style="display:block;height:100vh;overflow-y:auto">
+        <div id="rows"></div><div id="end"></div></main>
+      <script>
+        let n = 0;
+        let batch = 0;
+        const end = document.getElementById("end");
+        const add = () => {{
+          for (let i = 0; i < 10 && n < {total}; i += 1) {{
+            n += 1;
+            document.getElementById("rows").insertAdjacentHTML("beforeend", {row});
+          }}
+          end.innerHTML = n < {total} ? "<button>Load more</button>" : "";
+        }};
+        add();
+        end.addEventListener("click", () => {{
+          if ({dead_after} && n >= {dead_after}) return;
+          batch += 1;
+          setTimeout(add, batch === {slow} ? 2500 : 50);
+        }});
+      </script></body></html>"""
+
+
 PAGES: dict[NetworkSection, tuple] = {
     "connections": (scrolling_page, CONNECTION_ROW),
     "sent_invitations": (scrolling_page, INVITATION_ROW),
@@ -196,6 +224,36 @@ async def test_a_list_that_stops_loading_with_its_button_is_not_complete(dom_pag
 
     assert len(result["references"]["followers"]) == 20
     assert result["section_errors"]["followers"]["error_type"] == "list_incomplete"
+
+
+@pytest.mark.parametrize(
+    ("section", "row"),
+    [("connections", CONNECTION_ROW), ("sent_invitations", INVITATION_ROW)],
+)
+async def test_a_list_that_loads_by_its_button_comes_back_whole(dom_page, section, row):
+    html = button_page(row, 57, slow=2)
+
+    result = await read(dom_page, section, 57, max_scrolls=20, html=html)
+
+    assert [person["text"] for person in result["references"][section]] == [
+        f"Person {n}" for n in range(1, 58)
+    ]
+    assert "section_errors" not in result
+
+
+@pytest.mark.parametrize(
+    ("max_scrolls", "dead_after", "read_people"), [(2, 0, 30), (20, 20, 20)]
+)
+async def test_a_load_more_button_left_over_means_not_complete(
+    dom_page, monkeypatch, max_scrolls, dead_after, read_people
+):
+    monkeypatch.setattr(capture_module, "_LOAD_MORE_WAIT", 1.0, raising=False)
+    html = button_page(CONNECTION_ROW, 500, dead_after=dead_after)
+
+    result = await read(dom_page, "connections", 500, max_scrolls, html=html)
+
+    assert len(result["references"]["connections"]) == read_people
+    assert result["section_errors"]["connections"]["error_type"] == "list_incomplete"
 
 
 async def test_an_invitation_sent_to_an_email_stays_in_the_text(dom_page):

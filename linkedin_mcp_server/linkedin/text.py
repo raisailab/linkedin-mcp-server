@@ -17,6 +17,8 @@ class DetailCaptureTextTable:
     # The pager under a company /people/ listing (issue #1077). Tighter than
     # the detail pattern, so no other "Show more" control there is clicked.
     people_pager_pattern: re.Pattern[str]
+    # The pager under the member's own connections and sent invitations.
+    load_more_pattern: re.Pattern[str]
 
     def readiness_expression(self) -> str:
         """Build the historical readiness predicate without changing its bytes."""
@@ -49,6 +51,7 @@ _DETAIL_CAPTURE_TEXT: dict[str, DetailCaptureTextTable] = {
             r"^Show more results\b",
             re.IGNORECASE,
         ),
+        load_more_pattern=re.compile(r"^\s*Load more\s*$", re.IGNORECASE),
     ),
 }
 

@@ -485,6 +485,7 @@ class TestActivityFeedExtraction:
             readiness_blocking_prefixes=("Mutated placeholder",),
             expansion_button_pattern=re.compile(r"^Expand entries$"),
             people_pager_pattern=re.compile(r"^Load more people$"),
+            load_more_pattern=re.compile(r"^Load more$"),
         )
         session = PageSession(mock_page)
         capture = SectionCapture(
@@ -2715,7 +2716,7 @@ class TestWheelLoad:
                 plan=CapturePlan(CaptureMode.DETAILS | CaptureMode.WHEEL_LOAD),
             )
 
-        wheel_load.assert_awaited_once_with(None)
+        wheel_load.assert_awaited_once_with(None, load_more=False)
         assert result.text == "Skills\nPython"
         assert result.error == wheel_error
 

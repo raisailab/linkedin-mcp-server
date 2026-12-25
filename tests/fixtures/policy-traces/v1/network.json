@@ -94,39 +94,22 @@
     },
     {
       "call": "read_network",
-      "delta_x": 0,
-      "delta_y": 2000,
-      "kind": "mouse.wheel"
+      "kind": "locator.create",
+      "locator": "show_more",
+      "parent": null,
+      "selector": "main button"
     },
     {
       "call": "read_network",
-      "kind": "sleep",
-      "reason": "sleep",
-      "seconds": 1.5
+      "kind": "locator.derive",
+      "locator": "load_more.filtered",
+      "operation": "filter:^\\s*Load more\\s*$/re.IGNORECASE|re.UNICODE",
+      "parent": "show_more"
     },
     {
       "call": "read_network",
-      "kind": "evaluate",
-      "operation": "wheel_load_text_length",
-      "program_digest": "095957826b5e"
-    },
-    {
-      "call": "read_network",
-      "delta_x": 0,
-      "delta_y": 2000,
-      "kind": "mouse.wheel"
-    },
-    {
-      "call": "read_network",
-      "kind": "sleep",
-      "reason": "sleep",
-      "seconds": 1.5
-    },
-    {
-      "call": "read_network",
-      "kind": "evaluate",
-      "operation": "wheel_load_text_length",
-      "program_digest": "095957826b5e"
+      "kind": "locator.count",
+      "locator": "load_more.filtered"
     },
     {
       "call": "read_network",
@@ -145,6 +128,99 @@
       "kind": "evaluate",
       "operation": "wheel_load_text_length",
       "program_digest": "095957826b5e"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.create",
+      "locator": "show_more",
+      "parent": null,
+      "selector": "main button"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.derive",
+      "locator": "load_more.filtered",
+      "operation": "filter:^\\s*Load more\\s*$/re.IGNORECASE|re.UNICODE",
+      "parent": "show_more"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.count",
+      "locator": "load_more.filtered"
+    },
+    {
+      "call": "read_network",
+      "delta_x": 0,
+      "delta_y": 2000,
+      "kind": "mouse.wheel"
+    },
+    {
+      "call": "read_network",
+      "kind": "sleep",
+      "reason": "sleep",
+      "seconds": 1.5
+    },
+    {
+      "call": "read_network",
+      "kind": "evaluate",
+      "operation": "wheel_load_text_length",
+      "program_digest": "095957826b5e"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.create",
+      "locator": "show_more",
+      "parent": null,
+      "selector": "main button"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.derive",
+      "locator": "load_more.filtered",
+      "operation": "filter:^\\s*Load more\\s*$/re.IGNORECASE|re.UNICODE",
+      "parent": "show_more"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.count",
+      "locator": "load_more.filtered"
+    },
+    {
+      "call": "read_network",
+      "delta_x": 0,
+      "delta_y": 2000,
+      "kind": "mouse.wheel"
+    },
+    {
+      "call": "read_network",
+      "kind": "sleep",
+      "reason": "sleep",
+      "seconds": 1.5
+    },
+    {
+      "call": "read_network",
+      "kind": "evaluate",
+      "operation": "wheel_load_text_length",
+      "program_digest": "095957826b5e"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.create",
+      "locator": "show_more",
+      "parent": null,
+      "selector": "main button"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.derive",
+      "locator": "load_more.filtered",
+      "operation": "filter:^\\s*Load more\\s*$/re.IGNORECASE|re.UNICODE",
+      "parent": "show_more"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.count",
+      "locator": "load_more.filtered"
     },
     {
       "call": "read_network",
@@ -189,6 +265,25 @@
       "call": "read_network",
       "kind": "locator.count",
       "locator": "show_more.filtered"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.create",
+      "locator": "show_more",
+      "parent": null,
+      "selector": "main button"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.derive",
+      "locator": "load_more.filtered",
+      "operation": "filter:^\\s*Load more\\s*$/re.IGNORECASE|re.UNICODE",
+      "parent": "show_more"
+    },
+    {
+      "call": "read_network",
+      "kind": "locator.count",
+      "locator": "load_more.filtered"
     },
     {
       "arg": {

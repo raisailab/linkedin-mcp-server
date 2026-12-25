@@ -1125,6 +1125,13 @@ async def _network_scenario() -> dict[str, Any]:
         [{"href": "https://www.linkedin.com/in/ada-lovelace/", "name": "Ada"}],
     )
     _script_absent_show_more(page, looks=1)
+    # Looked for before each of the four rounds, and once at the end.
+    page.declare_derived(
+        "show_more",
+        "filter:^\\s*Load more\\s*$/re.IGNORECASE|re.UNICODE",
+        "load_more.filtered",
+    )
+    page.script("load_more.filtered.count", *([0] * 5))
     extractor = _extractor(page)
     async with boundaries(recorder, clock):
         with recorder.context("read_network"):

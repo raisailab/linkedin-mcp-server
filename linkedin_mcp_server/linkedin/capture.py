@@ -7,6 +7,7 @@ from enum import Flag, auto
 from urllib.parse import urlparse
 
 import logging
+import time
 
 import asyncio
 from typing import Any
@@ -66,6 +67,13 @@ _WHEEL_LOAD_DELTA = 2000
 _WHEEL_LOAD_PAUSE = 1.5
 _WHEEL_LOAD_MAX_STALE = 3
 _WHEEL_LOAD_MAX_ROUNDS = 20
+# A list that loads by a "Load more" button is slower to answer than a wheel: a
+# browser short of memory or CPU held a press for more than 5 s (measured
+# 12/2026 in a 1.8 GB container). Milliseconds for the press, seconds for the
+# rows after it.
+_LOAD_MORE_PRESS_TIMEOUT = 20000
+_LOAD_MORE_WAIT = 15.0
+_LOAD_MORE_POLL = 0.5
 # Length of the text in <main>: the only progress signal the loop needs, and
 # one that reads the same in every locale. A function expression, as
 # PageSession.run_on_linkedin takes it.
@@ -631,7 +639,9 @@ class SectionCapture:
         # real wheel event over the page.
         wheel_error: dict[str, str] | None = None
         if CaptureMode.WHEEL_LOAD in plan.mode:
-            wheel_error = await self._wheel_load(plan.max_scrolls)
+            wheel_error = await self._wheel_load(
+                plan.max_scrolls, load_more=CaptureMode.PROFILE_ROWS in plan.mode
+            )
 
         # A posting renders its header, apply controls and company boilerplate
         # before the description panel, so a page read once `<main>` exists
@@ -657,7 +667,9 @@ class SectionCapture:
         # Checked after the read's own scroll, which can bring back a pager
         # the click loop saw gone. A list loaded by the wheel may keep one too.
         if plan.mode & (CaptureMode.COMPANY_PEOPLE | CaptureMode.PROFILE_ROWS):
-            pager_error = await self._pager_outlasted(clicks, ended=ended)
+            pager_error = await self._pager_outlasted(
+                clicks, ended=ended, load_more=CaptureMode.PROFILE_ROWS in plan.mode
+            )
 
         raw_result = await self._content._extract_root_content(["main"])
         raw = raw_result["text"]
@@ -691,7 +703,7 @@ class SectionCapture:
         return ExtractedSection(text=cleaned, references=references)
 
     async def _pager_outlasted(
-        self, clicks: int, *, ended: bool
+        self, clicks: int, *, ended: bool, load_more: bool = False
     ) -> dict[str, str] | None:
         """The ``list_incomplete`` error when the people pager outlasted the loop.
 
@@ -702,11 +714,17 @@ class SectionCapture:
         fails cannot show the list ended, so it reports it incomplete too,
         unless the loop already saw the pager gone (``ended``).
         """
+        patterns = [self._detail_text.people_pager_pattern]
+        if load_more:
+            patterns.append(self._detail_text.load_more_pattern)
         try:
-            button = self._session.page.locator("main button").filter(
-                has_text=self._detail_text.people_pager_pattern
-            )
-            if await button.count() == 0 or not await button.last.is_visible():
+            for pattern in patterns:
+                button = self._session.page.locator("main button").filter(
+                    has_text=pattern
+                )
+                if await button.count() > 0 and await button.last.is_visible():
+                    break
+            else:
                 return None
         except OffLinkedInLandingError:
             raise
@@ -721,8 +739,34 @@ class SectionCapture:
             "return more."
         )
 
-    async def _wheel_load(self, max_scrolls: int | None) -> dict[str, str] | None:
+    async def _press_load_more(self) -> bool:
+        """Press the "Load more" button that ends the list, if it shows one.
+
+        True means the button was there, also when the press timed out: the
+        browser may still act on it, so the caller waits for rows either way.
+        """
+        button = self._session.page.locator("main button").filter(
+            has_text=self._detail_text.load_more_pattern
+        )
+        if await button.count() == 0 or not await button.last.is_visible():
+            return False
+        try:
+            async with linkedin_element(
+                button.last, timeout=_LOAD_MORE_PRESS_TIMEOUT
+            ) as target:
+                await target.click(timeout=_LOAD_MORE_PRESS_TIMEOUT)
+        except PlaywrightTimeoutError:
+            logger.debug("Load more press timed out")
+        return True
+
+    async def _wheel_load(
+        self, max_scrolls: int | None, *, load_more: bool = False
+    ) -> dict[str, str] | None:
         """Wheel over the page until the text in ``<main>`` stops growing.
+
+        With *load_more*, a round presses the list's "Load more" button instead
+        whenever it shows one: such a list ignores the wheel (measured 12/2026
+        on connections, where some accounts get the button and others do not).
 
         Wheels at the viewport centre, as the feed does. It stops after
         ``_WHEEL_LOAD_MAX_STALE`` rounds in a row without growth, or after
@@ -741,9 +785,18 @@ class SectionCapture:
         last = await self._session.run_on_linkedin(_WHEEL_LOAD_TEXT_LENGTH)
         stale = 0
         for i in range(rounds):
-            await page.mouse.wheel(0, _WHEEL_LOAD_DELTA)
+            pressed = load_more and await self._press_load_more()
+            if not pressed:
+                await page.mouse.wheel(0, _WHEEL_LOAD_DELTA)
             await self._session.delay(_WHEEL_LOAD_PAUSE)
             length = await self._session.run_on_linkedin(_WHEEL_LOAD_TEXT_LENGTH)
+            if pressed:
+                give_up = time.monotonic() + _LOAD_MORE_WAIT
+                while length <= last and time.monotonic() < give_up:
+                    await self._session.delay(_LOAD_MORE_POLL)
+                    length = await self._session.run_on_linkedin(
+                        _WHEEL_LOAD_TEXT_LENGTH
+                    )
             if length > last:
                 last, stale = length, 0
                 continue
