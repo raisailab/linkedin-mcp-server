@@ -4455,7 +4455,6 @@ class TestAForwardedCallThroughTheRealOwner:
         from fastmcp.server.dependencies import get_http_headers
         from fastmcp.server.middleware import Middleware
 
-        from linkedin_mcp_server import update_check
         from linkedin_mcp_server.config import set_config
         from linkedin_mcp_server.daemon.liveness import CALL_HEADER, get_liveness
         from linkedin_mcp_server.daemon.core.call import Dispatch
@@ -4500,9 +4499,6 @@ class TestAForwardedCallThroughTheRealOwner:
         monkeypatch.setattr(browser, "note_call_started", lambda: None)
         monkeypatch.setattr(browser, "note_activity", lambda: None)
         monkeypatch.setattr(browser, "release_profile_if_idle_or_requested", nothing)
-        monkeypatch.setattr(update_check, "prime_from_cache", lambda: None)
-        monkeypatch.setattr(update_check, "refresh_latest_version", nothing)
-        monkeypatch.setattr(update_check, "pending_update_notice", lambda: None)
         elections: list[object] = []
 
         def no_election_expected(*_a: Any, **_k: Any) -> NoReturn:

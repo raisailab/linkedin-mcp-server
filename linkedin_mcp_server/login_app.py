@@ -45,6 +45,7 @@ import base64
 import functools
 import json
 import logging
+import os
 import re
 import secrets
 import time
@@ -100,7 +101,6 @@ from linkedin_mcp_server.login_viewer import (
     LoginViewerError,
     require_persistent_profile_mount,
 )
-from linkedin_mcp_server.remote_catalog import install_kind
 from linkedin_mcp_server.server_role import ServerRole, process_role
 from linkedin_mcp_server.session_state import PeerSessionInPlaceError
 
@@ -193,9 +193,14 @@ class _InputArgs(BaseModel):
     events: _Events
 
 
+def _in_docker_image() -> bool:
+    """Whether the Dockerfile declared this runtime."""
+    return os.environ.get("LINKEDIN_MCP_RUNTIME", "").strip().lower() == "docker"
+
+
 def login_app_offered() -> bool:
     """Whether this process offers the sign-in view: the Docker image's Direct server."""
-    return process_role() is ServerRole.DIRECT and install_kind() == "docker"
+    return process_role() is ServerRole.DIRECT and _in_docker_image()
 
 
 def _transport_allows_view() -> bool:

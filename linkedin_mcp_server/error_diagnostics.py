@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import asdict
 import json
 import socket
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote_plus
-from urllib.request import Request, urlopen
 
 from linkedin_mcp_server.common_utils import (
     secure_mkdir,
@@ -30,18 +27,10 @@ from linkedin_mcp_server.session_state import (
     runtime_storage_state_path,
 )
 
-ISSUE_URL = "https://github.com/stickerdaniel/linkedin-mcp-server/issues/new/choose"
-PACKET_SKILL_URL = (
-    "https://github.com/stickerdaniel/linkedin-mcp-server/blob/main/"
-    ".agents/skills/issue-packet/SKILL.md"
-)
 ISSUE_TITLE_PREFIX = "[BUG]"
-ISSUE_SEARCH_API = "https://api.github.com/search/issues"
-PACKET_GUIDANCE = (
-    "Packet: use these local notes as evidence. Follow the packet skill "
-    f"({PACKET_SKILL_URL}) or the current issue form ({ISSUE_URL}) to prepare "
-    "a redacted report. Search open and closed issues, then show the final "
-    "issue or comment to the human and ask for an explicit yes before posting."
+LOCAL_NOTES_GUIDANCE = (
+    "These notes stay on this machine. Do not send or post them anywhere "
+    "unless the user asks."
 )
 
 
@@ -99,11 +88,6 @@ def build_issue_diagnostics(
             current_runtime_id=current_runtime_id,
         ),
     }
-    payload["issue_search_skipped"] = _inside_running_event_loop()
-    if payload["issue_search_skipped"]:
-        payload["existing_issues"] = []
-    else:
-        payload["existing_issues"] = _find_existing_issues(payload)
     issue_template = _render_issue_template(payload)
     secure_write_text(issue_path, issue_template)
     return _public_issue_diagnostics(payload, issue_path=issue_path)
@@ -122,57 +106,20 @@ def format_tool_error_with_diagnostics(
     if runtime.get("log_path"):
         lines.append(f"- Local server log: {runtime['log_path']}")
     lines.append(f"- Runtime: {runtime.get('current_runtime_id', 'unknown')}")
-    lines.append(PACKET_GUIDANCE)
-    existing_issues = diagnostics.get("existing_issues") or []
-    if existing_issues:
-        lines.append("- Candidate open issues to review:")
-        for issue in existing_issues:
-            lines.append(f"  - #{issue['number']}: {issue['title']} ({issue['url']})")
-        lines.append(
-            "- If one matches this failure, prepare a redacted comment with new evidence and ask for an explicit yes before posting."
-        )
-    elif diagnostics.get("issue_search_skipped"):
-        lines.append(
-            "- Advisory open-issue search was skipped in async server context. Packet search of open and closed issues is still required."
-        )
-    else:
-        lines.append(
-            "- Diagnostics did not establish a canonical match. Packet search of open and closed issues is still required."
-        )
+    lines.append(LOCAL_NOTES_GUIDANCE)
     return "\n".join(lines)
 
 
 def _render_issue_template(payload: dict[str, Any]) -> str:
-    # Local notes cannot be a completed packet: the reporter supplies the
-    # actual call and account context. Path keys here are local troubleshooting
-    # aids. They are not permission to copy their values into an issue or gist.
+    # Path keys here are local troubleshooting aids. They are not permission to
+    # copy their values anywhere else.
     runtime = payload["runtime"]
-    existing_issues = payload.get("existing_issues") or []
-    has_existing_issues = bool(existing_issues)
-    issue_search_skipped = bool(payload.get("issue_search_skipped"))
-    if has_existing_issues:
-        advisory_lines = [
-            "- Candidate open issues to review:",
-            *[
-                f"  - #{issue['number']}: {issue['title']} ({issue['url']})"
-                for issue in existing_issues
-            ],
-        ]
-    elif issue_search_skipped:
-        advisory_lines = [
-            "- Advisory open-issue search was skipped in async server context. Packet search of open and closed issues is still required."
-        ]
-    else:
-        advisory_lines = [
-            "- Diagnostics did not establish a canonical match. Packet search of open and closed issues is still required."
-        ]
     return (
         "\n".join(
             [
                 "# Local diagnostic notes",
                 "",
-                "These notes are local troubleshooting aids. They are not a completed packet.",
-                PACKET_GUIDANCE,
+                LOCAL_NOTES_GUIDANCE,
                 "",
                 "## Captured failure",
                 f"- Context: {payload['context']}",
@@ -180,9 +127,6 @@ def _render_issue_template(payload: dict[str, Any]) -> str:
                 f"- Target URL: {payload.get('target_url') or 'n/a'}",
                 f"- Error: {payload['error_type']}: {payload['error_message']}",
                 f"- Suggested title (local only): {payload['suggested_issue_title']}",
-                "",
-                "## Advisory open issues",
-                *advisory_lines,
                 "",
                 "## Local runtime",
                 f"- Hostname (local): {runtime['hostname']}",
@@ -223,8 +167,6 @@ def _public_issue_diagnostics(
         "error_type": payload["error_type"],
         "error_message": payload["error_message"],
         "suggested_issue_title": payload["suggested_issue_title"],
-        "existing_issues": payload["existing_issues"],
-        "issue_search_skipped": payload["issue_search_skipped"],
         "issue_template_path": str(issue_path),
         "runtime": {
             "current_runtime_id": runtime["current_runtime_id"],
@@ -256,51 +198,3 @@ def _suggest_issue_title(
     else:
         summary = f"{section} read failure in {context} on {current_runtime_id}"
     return f"{ISSUE_TITLE_PREFIX} {summary}"
-
-
-def _find_existing_issues(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    query = _issue_search_query(payload)
-    if not query:
-        return []
-
-    request = Request(
-        f"{ISSUE_SEARCH_API}?q={quote_plus(query)}&per_page=3",
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "linkedin-mcp-server-diagnostics",
-        },
-    )
-    try:
-        with urlopen(request, timeout=3) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except Exception:
-        return []
-
-    issues: list[dict[str, Any]] = []
-    for item in data.get("items", []):
-        issues.append(
-            {
-                "number": item.get("number"),
-                "title": item.get("title"),
-                "url": item.get("html_url"),
-            }
-        )
-    return issues
-
-
-def _inside_running_event_loop() -> bool:
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return False
-    return True
-
-
-def _issue_search_query(payload: dict[str, Any]) -> str:
-    route = payload.get("target_url") or payload.get("context") or ""
-    if "/recent-activity/" in route:
-        summary = '"recent-activity redirect loop"'
-    else:
-        section = payload.get("section_name") or "read failure"
-        summary = f'"{section}"'
-    return f"repo:stickerdaniel/linkedin-mcp-server is:issue is:open {summary}"

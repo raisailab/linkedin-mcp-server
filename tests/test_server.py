@@ -24,7 +24,6 @@ from linkedin_mcp_server.server_role import (
     RoleAlreadyClaimedError,
     process_role,
 )
-from linkedin_mcp_server.update_check import UpdateNoticeMiddleware
 
 
 def _has_middleware(mcp: FastMCP, kind: type) -> bool:
@@ -380,7 +379,6 @@ class TestServerRoles:
 
         for mcp in (default, direct):
             assert _has_middleware(mcp, SequentialToolExecutionMiddleware)
-            assert _has_middleware(mcp, UpdateNoticeMiddleware)
 
     def test_every_role_that_drives_a_browser_serializes_its_calls(self):
         # The invariant the shared profile depends on: any server that can
@@ -398,8 +396,7 @@ class TestServerRoles:
 
     def test_the_error_code_is_the_outermost_layer_on_every_role(self):
         # It turns a failure into a result, so every layer it wraps still sees
-        # the exception: the owner's auth marker walks its causes, and the update
-        # notice is only ever appended to a result.
+        # the exception: the owner's auth marker walks its causes.
         from linkedin_mcp_server.error_handler import ErrorCodeMiddleware
 
         for role in ServerRole:
@@ -410,19 +407,6 @@ class TestServerRoles:
             ]
 
             assert isinstance(ours[0], ErrorCodeMiddleware), role
-
-    def test_the_update_notice_goes_only_where_a_user_reads_it(self):
-        # Appended to one tool result per process, so it belongs wherever a user
-        # reads results and nowhere else. On the shared owner it would reach
-        # whichever client happened to call first and nobody after that, however
-        # many clients attach over its life. A proxy is the opposite case: it is
-        # the process the client spawned, so the notice has to survive there.
-        for role in ServerRole:
-            mcp = _server_for(role)
-
-            assert (
-                _has_middleware(mcp, UpdateNoticeMiddleware) == role.faces_a_client
-            ), role
 
     @_EVERY_INSTALL
     def test_every_role_that_drives_a_browser_serves_the_same_tools(
@@ -882,30 +866,6 @@ class TestProxyRole:
                 await client.list_tools()
 
         assert str(failed.value) == says
-
-    async def test_the_update_notice_still_reaches_a_forwarded_result(
-        self, monkeypatch: pytest.MonkeyPatch
-    ):
-        # The notice is appended by middleware around a call whose work happens in
-        # another process, so it has to survive the hop rather than be dropped
-        # with the local tool it used to ride on.
-        import linkedin_mcp_server.update_check as update_check
-
-        monkeypatch.setattr(update_check, "prime_from_cache", lambda: None)
-        monkeypatch.setattr(update_check, "refresh_latest_version", AsyncMock())
-        monkeypatch.setattr(
-            update_check, "pending_update_notice", lambda: "Update available: 9.9.9"
-        )
-
-        proxy = _proxy_to(monkeypatch, _owner_serving("get_person_profile"))
-
-        async with Client(proxy) as client:
-            result = await client.call_tool("get_person_profile", {})
-
-        texts = [getattr(block, "text", "") for block in result.content]
-        assert any("Update available: 9.9.9" in text for text in texts)
-        # And the owner's own result is still there, not replaced by the notice.
-        assert any("by the owner" in text for text in texts)
 
     def test_a_proxy_without_an_owner_is_refused(self):
         # It would serve an empty tool list and look like a server whose tools

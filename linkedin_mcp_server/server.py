@@ -11,6 +11,7 @@ import hmac
 import logging
 from typing import TYPE_CHECKING, Any, AsyncIterator
 
+import fastmcp
 from fastmcp import FastMCP
 
 # fastmcp's own AccessToken, not the SDK's: it subclasses it to carry the JWT
@@ -45,7 +46,6 @@ from linkedin_mcp_server.server_role import (
     set_process_role,
 )
 from linkedin_mcp_server.session_status import session_status
-from linkedin_mcp_server.update_check import UpdateNoticeMiddleware
 from linkedin_mcp_server.tools.company import register_company_tools
 from linkedin_mcp_server.tools.feed import register_feed_tools
 from linkedin_mcp_server.tools.job import register_job_tools
@@ -59,6 +59,11 @@ if TYPE_CHECKING:
     from linkedin_mcp_server.daemon.proxy import DaemonProxyBackend
 
 logger = logging.getLogger(__name__)
+
+# FastMCP asks PyPI for a newer release whenever it prints its start banner. This
+# server contacts LinkedIn and nobody else, so the check is off whatever the
+# environment says.
+fastmcp.settings.check_for_updates = "off"
 
 
 # For clients that never load the plugin skill. Every client reads this on
@@ -334,12 +339,6 @@ def create_mcp_server(
     # actually needs it waiting for one held by a caller that never uses it.
     if role.drives_browser:
         mcp.add_middleware(SequentialToolExecutionMiddleware(silent_owner=silent_owner))
-    # The notice is appended to one tool result per process, so it belongs
-    # wherever a user reads results. On a shared owner it would reach whichever
-    # client happened to call first and nobody after that, however many clients
-    # attach over the owner's life.
-    if role.faces_a_client:
-        mcp.add_middleware(UpdateNoticeMiddleware())
 
     if proxy_backend is not None:
         from linkedin_mcp_server.daemon.forwarder import (

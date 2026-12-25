@@ -179,29 +179,6 @@ async def test_asking_does_not_reset_the_idle_clock(server, monkeypatch):
     assert status["browser"]["idle_seconds"] >= 42.0
 
 
-async def test_the_answer_leaves_the_update_notice_for_a_browser_tool(
-    server, monkeypatch
-):
-    import linkedin_mcp_server.update_check as update_check
-
-    monkeypatch.setattr(update_check, "__version__", "4.16.1")
-    monkeypatch.setattr(update_check, "_latest_known", "4.18.0")
-    prime = MagicMock()
-    monkeypatch.setattr(update_check, "prime_from_cache", prime)
-    refresh = AsyncMock()
-    monkeypatch.setattr(update_check, "refresh_latest_version", refresh)
-    notice = update_check.pending_update_notice()
-    assert notice is not None
-
-    async with Client(server) as client:
-        status = await client.call_tool("get_session_status", {})
-
-    assert notice not in [getattr(part, "text", None) for part in status.content]
-    # Neither the cache on disk nor PyPI is asked.
-    prime.assert_not_called()
-    refresh.assert_not_called()
-
-
 @pytest.fixture
 def forbid_effects(monkeypatch):
     attempted = []
@@ -239,8 +216,6 @@ def forbid_effects(monkeypatch):
                 patcher.setattr(target, name, trap)
                 attempted.append(trap)
         for name in (
-            "linkedin_mcp_server.update_check.prime_from_cache",
-            "linkedin_mcp_server.update_check.refresh_latest_version",
             "linkedin_mcp_server.daemon.auth_repair.start_sign_in",
             "linkedin_mcp_server.daemon.auth_repair.wait_for_sign_in",
         ):
@@ -525,7 +500,7 @@ async def test_closing_and_unconfirmed_close_keep_lease_evidence(
 async def test_authenticated_proxy_status_bypasses_browser_work_not_owner_admission(
     quiet_lifespan, monkeypatch, forbid_effects, quiescent
 ):
-    from linkedin_mcp_server import __version__, update_check
+    from linkedin_mcp_server import __version__
     from linkedin_mcp_server.daemon import owner
     from linkedin_mcp_server.daemon.descriptor import build, new_instance_id, new_token
     from linkedin_mcp_server.daemon.discovery import Attachment
@@ -551,8 +526,6 @@ async def test_authenticated_proxy_status_bypasses_browser_work_not_owner_admiss
 
     monkeypatch.setattr(socket.socket, "connect", loopback_only)
     monkeypatch.setattr(socket, "getaddrinfo", resolve_loopback)
-    monkeypatch.setattr(update_check, "prime_from_cache", MagicMock())
-    monkeypatch.setattr(update_check, "refresh_latest_version", AsyncMock())
     profile = get_source_profile_dir()
     config = get_config()
     config.server.tool_timeout_seconds = 10

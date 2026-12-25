@@ -29,7 +29,6 @@ import json
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock
 
 import httpx2
 import mcp.types as mt
@@ -42,16 +41,6 @@ from test_daemon_proxy import _attachment, _backend
 
 import linkedin_mcp_server.daemon as daemon_package
 from linkedin_mcp_server.daemon.liveness import CALL_HEADER
-
-
-@pytest.fixture(autouse=True)
-def _no_update_notice(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the update check off the network and out of the compared results."""
-    import linkedin_mcp_server.update_check as update_check
-
-    monkeypatch.setattr(update_check, "prime_from_cache", lambda: None)
-    monkeypatch.setattr(update_check, "refresh_latest_version", AsyncMock())
-    monkeypatch.setattr(update_check, "pending_update_notice", lambda: None)
 
 
 def _proxy(tmp_path: Path, *, tool_timeout: float = 5.0) -> FastMCP:

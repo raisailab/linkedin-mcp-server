@@ -65,10 +65,6 @@ def test_secure_write_text_writes_utf8_under_a_non_utf8_locale(tmp_path, content
 def test_diagnostic_note_survives_a_non_ascii_error_message(monkeypatch, tmp_path):
     """The note is written while a tool failure is being shaped, not after it."""
     monkeypatch.setenv("USER_DATA_DIR", str(tmp_path / "profile"))
-    monkeypatch.setattr(
-        "linkedin_mcp_server.error_diagnostics._find_existing_issues",
-        lambda payload: [],
-    )
 
     diagnostics = build_issue_diagnostics(
         RuntimeError("profile \U0001f680 unavailable"),

@@ -12,7 +12,7 @@ from unittest.mock import patch
 import pytest
 from hypothesis import example, given, strategies as st
 
-from linkedin_mcp_server import debug_trace, remote_catalog, update_check
+from linkedin_mcp_server import debug_trace
 from linkedin_mcp_server.browser_import.discovery import SUPPORTED_BROWSERS
 from linkedin_mcp_server.config import loaders
 from linkedin_mcp_server.config.schema import (
@@ -215,26 +215,6 @@ def test_the_trace_mode_in_use_is_the_one_startup_accepted(value: str) -> None:
     assert in_use == (loaders._trace_mode(value) if value.strip() else "on_error")
 
 
-@given(value=st.one_of(_spellings(loaders.TRUTHY_VALUES + loaders.FALSY_VALUES), _TEXT))
-def test_the_update_check_is_off_exactly_when_startup_read_it_as_off(
-    value: str,
-) -> None:
-    key = loaders.EnvironmentKeys.LINKEDIN_MCP_CHECK_FOR_UPDATES
-    if _load({key: value}) is Refused:
-        return
-    on = loaders._flag(value) if value.strip() else True
-
-    with (
-        patch.dict(os.environ, {key: value}),
-        patch.object(update_check, "_is_source_install", return_value=False),
-        patch.object(update_check, "__version__", "1.0.0"),
-    ):
-        os.environ.pop("CI", None)
-        skipped = update_check._check_disabled()
-
-    assert skipped is not on
-
-
 Reading = Callable[[str], object]
 _SERVES = "serves"
 _REFUSAL = object()
@@ -261,7 +241,6 @@ MEANINGS: dict[str, dict[str, object]] = {
     _Keys.LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP: _ON_OFF,
     _Keys.AUTO_IMPORT_FROM_BROWSER: _ON_OFF,
     _Keys.DAEMON_ENABLED: _ON_OFF,
-    _Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES: _ON_OFF,
     _Keys.LINKEDIN_TRACE_MODE: {
         "on_error": "on_error",
         "always": "always",
@@ -314,22 +293,6 @@ def _trace_mode_in_use(raw: str) -> object:
         return debug_trace._trace_mode()
 
 
-def _update_check_runs(raw: str) -> object:
-    with (
-        patch.dict(os.environ, {_Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES: raw}),
-        patch.object(update_check, "_is_source_install", return_value=False),
-        patch.object(update_check, "__version__", "1.0.0"),
-    ):
-        os.environ.pop("CI", None)
-        return not update_check._check_disabled()
-
-
-def _catalog_sees_an_import(config: AppConfig, raw: str) -> object:
-    if remote_catalog.launch_serves([], {_Keys.IMPORT_FROM_BROWSER: raw}):
-        return _SERVES
-    return config.server.import_from_browser
-
-
 _LOG_LEVEL = _field("server", "log_level")
 _TRANSPORT = _field("server", "transport")
 _IMPORT = _field("server", "import_from_browser")
@@ -348,9 +311,6 @@ CHOICE_PATHS: dict[str, dict[str, Reading]] = {
             _Keys.IMPORT_FROM_BROWSER, _IMPORT
         ),
         "--import-from-browser": _through_option("--import-from-browser", _IMPORT),
-        "remote_catalog.launch_serves": _through_variable(
-            _Keys.IMPORT_FROM_BROWSER, _catalog_sees_an_import
-        ),
     },
     _Keys.HEADLESS: {
         _Keys.HEADLESS: _through_variable(
@@ -379,12 +339,6 @@ CHOICE_PATHS: dict[str, dict[str, Reading]] = {
         _Keys.DAEMON_ENABLED: _through_variable(
             _Keys.DAEMON_ENABLED, _field("server", "daemon_enabled")
         ),
-        "remote_catalog.launch_serves": _where_used(
-            _Keys.DAEMON_ENABLED,
-            lambda raw: (
-                not remote_catalog.launch_serves([], {_Keys.DAEMON_ENABLED: raw})
-            ),
-        ),
     },
     _Keys.LINKEDIN_TRACE_MODE: {
         _Keys.LINKEDIN_TRACE_MODE: _through_variable(
@@ -392,23 +346,6 @@ CHOICE_PATHS: dict[str, dict[str, Reading]] = {
             _parsed(_Keys.LINKEDIN_TRACE_MODE, unset="on_error"),
         ),
         "debug_trace": _where_used(_Keys.LINKEDIN_TRACE_MODE, _trace_mode_in_use),
-    },
-    _Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES: {
-        _Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES: _through_variable(
-            _Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES,
-            _parsed(_Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES, unset=True),
-        ),
-        "update_check": _where_used(
-            _Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES, _update_check_runs
-        ),
-        "remote_catalog.opted_out": _where_used(
-            _Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES,
-            lambda raw: (
-                not remote_catalog.opted_out(
-                    {_Keys.LINKEDIN_MCP_CHECK_FOR_UPDATES: raw}
-                )
-            ),
-        ),
     },
 }
 

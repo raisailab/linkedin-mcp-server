@@ -1850,18 +1850,6 @@ _CASES: dict[str, _Cases] = {
             "alwyas": REFUSED,
         },
     ),
-    "LINKEDIN_MCP_CHECK_FOR_UPDATES": _Cases(
-        "other",
-        (),
-        env={
-            None: KEEP,
-            "": KEEP,
-            " ": KEEP,
-            "off": KEEP,
-            "1": KEEP,
-            "disabled": REFUSED,
-        },
-    ),
 }
 
 

@@ -150,7 +150,6 @@ class EnvironmentKeys:
     DAEMON_ENABLED = "DAEMON_ENABLED"
     INSTALLER_TEMP_DIR = "INSTALLER_TEMP_DIR"
     LINKEDIN_TRACE_MODE = "LINKEDIN_TRACE_MODE"
-    LINKEDIN_MCP_CHECK_FOR_UPDATES = "LINKEDIN_MCP_CHECK_FOR_UPDATES"
     LINKEDIN_MCP_HTTP_TOKEN = "LINKEDIN_MCP_HTTP_TOKEN"
     LINKEDIN_MCP_ALLOW_UNAUTHENTICATED_HTTP = "LINKEDIN_MCP_ALLOW_UNAUTHENTICATED_HTTP"
     LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP = "LINKEDIN_MCP_LOGIN_VIEW_OVER_HTTP"
@@ -999,11 +998,6 @@ SETTINGS: tuple[Setting, ...] = (
         env=Env(EnvironmentKeys.LINKEDIN_TRACE_MODE, _trace_mode, blank="unset"),
         apply=_read_where_used,
     ),
-    Setting(
-        # update_check reads it from the environment before asking PyPI.
-        env=Env(EnvironmentKeys.LINKEDIN_MCP_CHECK_FOR_UPDATES, _flag, blank="unset"),
-        apply=_read_where_used,
-    ),
 )
 
 # Accepted and ignored. They once chose when full Chromium was installed;
@@ -1067,12 +1061,7 @@ def load_from_env(config: AppConfig) -> AppConfig:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The command-line parser, generated from ``SETTINGS``.
-
-    Every long option added here also belongs in
-    ``remote_catalog.LONG_OPTIONS``, which resolves abbreviations before this
-    parser is imported; a test compares the two.
-    """
+    """The command-line parser, generated from ``SETTINGS``."""
     parser = argparse.ArgumentParser(
         description="LinkedIn MCP Server - A Model Context Protocol server for LinkedIn integration"
     )

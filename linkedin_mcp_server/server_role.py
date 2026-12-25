@@ -44,15 +44,6 @@ class ServerRole(enum.Enum):
         """Whether this role launches Chromium against the shared profile."""
         return self in (ServerRole.DIRECT, ServerRole.OWNER)
 
-    @property
-    def faces_a_client(self) -> bool:
-        """Whether an end user reads this server's tool results.
-
-        A proxy counts. It is the process the MCP client spawned, so its results
-        are the ones a user reads, however little of the work happens here.
-        """
-        return self in (ServerRole.DIRECT, ServerRole.PROXY)
-
 
 #: What this process is, for the code that cannot be handed the role.
 #:
