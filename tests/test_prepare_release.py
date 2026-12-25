@@ -80,7 +80,7 @@ def test_sync_writes_the_version_into_every_derived_file(tree: Path) -> None:
         _NEW,
         f"docker.io/stickerdaniel/linkedin-mcp-server:{_NEW}",
     ]
-    assert f"image: stickerdaniel/linkedin-mcp-server:{_NEW}\n" in (
+    assert f"image: linkedin-mcp-server:{_NEW}\n" in (
         tree / "docker-compose.yml"
     ).read_text(encoding="utf-8")
 
@@ -115,17 +115,17 @@ def test_check_names_the_one_stale_file_and_writes_nothing(
         (
             "services:\n"
             "  linkedin-mcp:\n"
-            f"    # image: stickerdaniel/linkedin-mcp-server:{_CURRENT}\n"
-            "    image: stickerdaniel/linkedin-mcp-server:1.0.0\n",
+            f"    # image: linkedin-mcp-server:{_CURRENT}\n"
+            "    image: linkedin-mcp-server:1.0.0\n",
             f"'1.0.0', expected {_CURRENT!r}",
         ),
         (
             "services:\n"
             "  linkedin-mcp:\n"
-            f"#   image: stickerdaniel/linkedin-mcp-server:{_CURRENT}\n"
+            f"#   image: linkedin-mcp-server:{_CURRENT}\n"
             "    image: example/other:latest\n"
             "    command: |\n"
-            f"      image: stickerdaniel/linkedin-mcp-server:{_CURRENT}\n",
+            f"      image: linkedin-mcp-server:{_CURRENT}\n",
             "no version found",
         ),
     ],
@@ -145,12 +145,12 @@ def test_check_reads_only_the_live_service_image(
 @pytest.mark.parametrize(
     "compose",
     [
-        f'services:\n  linkedin-mcp:\n    image: "stickerdaniel/linkedin-mcp-server:{_CURRENT}"\n',
+        f'services:\n  linkedin-mcp:\n    image: "linkedin-mcp-server:{_CURRENT}"\n',
         "services:\n"
         "  linkedin-mcp:\n"
         "    volumes:\n"
         "      - ~/.linkedin-mcp:/home/pwuser/.linkedin-mcp\n"
-        f"    image: docker.io/stickerdaniel/linkedin-mcp-server:{_CURRENT}  # pinned\n",
+        f"    image: docker.io/linkedin-mcp-server:{_CURRENT}  # pinned\n",
     ],
     ids=["quoted", "registry-prefix-and-comment"],
 )

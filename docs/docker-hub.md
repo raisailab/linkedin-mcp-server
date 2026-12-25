@@ -34,6 +34,12 @@ A Model Context Protocol (MCP) server that connects AI assistants to LinkedIn. A
 
 ## Quick Start
 
+**Build the image first.** This fork publishes no image, and the original author's contacts their server when it starts. Run this again to update:
+
+```bash
+docker build -t linkedin-mcp-server https://github.com/raisailab/linkedin-mcp-server.git
+```
+
 The image ships full Chromium. Create the session directory first: `mkdir -p ~/.linkedin-mcp` (on Windows, `%USERPROFILE%\.linkedin-mcp`).
 
 **Sign in from the chat.** In Claude Desktop and other clients that show MCP Apps, the LinkedIn sign-in opens inside the chat when a tool needs it. Ctrl+V (Cmd+V on a Mac) pastes.
@@ -46,7 +52,7 @@ macOS / Linux:
 docker run -it --rm \
   -v ~/.linkedin-mcp:/home/pwuser/.linkedin-mcp \
   -p 127.0.0.1:6080:6080 \
-  stickerdaniel/linkedin-mcp-server:latest \
+  linkedin-mcp-server \
   --login --login-viewer
 ```
 
@@ -58,13 +64,13 @@ New-Item -ItemType Directory -Force -Path $sessionDir | Out-Null
 docker run -it --rm `
   -v "${sessionDir}:/home/pwuser/.linkedin-mcp" `
   -p 127.0.0.1:6080:6080 `
-  stickerdaniel/linkedin-mcp-server:latest `
+  linkedin-mcp-server `
   --login --login-viewer
 ```
 
 Open the full URL the command prints (it carries the access token) and sign in. Ctrl+V (Cmd+V on a Mac) pastes plain ASCII text, such as a password from your password manager, into the login browser. The viewer closes itself afterwards; let the command exit on its own so the session is stored completely. It gives up after 30 minutes.
 
-Keep the same host directory mounted at `/home/pwuser/.linkedin-mcp` on every later `docker run`. A session created on the host with `uvx mcp-server-linkedin@latest --login` works too, and the container then rebuilds its own profile from those cookies on each start.
+Keep the same host directory mounted at `/home/pwuser/.linkedin-mcp` on every later `docker run`. A session created on the host with `uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --login` works too, and the container then rebuilds its own profile from those cookies on each start.
 
 If an older rootful Docker run left that host directory owned by root, repair it with `sudo chown -R "$(id -u):$(id -g)" ~/.linkedin-mcp`.
 
@@ -80,7 +86,7 @@ If an older rootful Docker run left that host directory owned by root, repair it
       "args": [
         "run", "--rm", "-i",
         "-v", "/absolute/path/to/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
-        "stickerdaniel/linkedin-mcp-server:latest"
+        "linkedin-mcp-server"
       ]
     }
   }
@@ -101,7 +107,7 @@ escape. Replace `Alice` with your username.
       "args": [
         "run", "--rm", "-i",
         "-v", "C:/Users/Alice/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
-        "stickerdaniel/linkedin-mcp-server:latest"
+        "linkedin-mcp-server"
       ]
     }
   }
@@ -124,7 +130,7 @@ Use `$env:USERPROFILE\.linkedin-mcp` when constructing the host path outside JSO
 >   -v ~/.linkedin-mcp:/home/pwuser/.linkedin-mcp \
 >   -e LINKEDIN_MCP_HTTP_TOKEN \
 >   -p 127.0.0.1:8080:8080 \
->   stickerdaniel/linkedin-mcp-server:latest \
+>   linkedin-mcp-server \
 >   --transport streamable-http --host 0.0.0.0 --port 8080 --path /mcp
 > ```
 >
@@ -189,7 +195,7 @@ Use `$env:USERPROFILE\.linkedin-mcp` when constructing the host path outside JSO
         "-v", "/absolute/path/to/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
         "-e", "TIMEOUT=10000",
         "-e", "TOOL_TIMEOUT=300",
-        "stickerdaniel/linkedin-mcp-server"
+        "linkedin-mcp-server"
       ]
     }
   }
@@ -208,7 +214,7 @@ Use `$env:USERPROFILE\.linkedin-mcp` when constructing the host path outside JSO
         "-v", "C:/Users/Alice/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
         "-e", "TIMEOUT=10000",
         "-e", "TOOL_TIMEOUT=300",
-        "stickerdaniel/linkedin-mcp-server"
+        "linkedin-mcp-server"
       ]
     }
   }

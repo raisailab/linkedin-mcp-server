@@ -123,7 +123,7 @@ To fix this:
 Without administrator rights this usually works instead. The published wheels up
 to greenlet 3.3.0 carry the runtime inside the extension, and they are x86-64
 only:
-  uvx --with "greenlet<=3.3.0" mcp-server-linkedin@latest
+  uvx --with "greenlet<=3.3.0" --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin
 
 The loader reported:
   {loader_said}

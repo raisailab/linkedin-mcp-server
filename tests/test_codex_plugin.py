@@ -28,7 +28,7 @@ def _project_version() -> str:
     return project["project"]["version"]
 
 
-# Every host runs the newest release, so no release rewrites this file. The
+# Every host runs this fork, never the original author's PyPI package. The
 # explicit stdio transport keeps a TRANSPORT variable in the user's
 # environment from switching a stdio client to HTTP.
 def _assert_mcp_contract(mcp: dict[str, Any]) -> None:
@@ -36,8 +36,17 @@ def _assert_mcp_contract(mcp: dict[str, Any]) -> None:
     assert set(mcp["mcpServers"]) == {"linkedin"}
     server = mcp["mcpServers"]["linkedin"]
     assert server["command"] == "uvx"
-    assert server["args"] == ["mcp-server-linkedin@latest", "--transport", "stdio"]
-    assert server["env"] == {"UV_HTTP_TIMEOUT": "300"}
+    assert server["args"] == [
+        "--from",
+        "git+https://github.com/raisailab/linkedin-mcp-server",
+        "mcp-server-linkedin",
+        "--transport",
+        "stdio",
+    ]
+    assert server["env"] == {
+        "UV_HTTP_TIMEOUT": "300",
+        "LINKEDIN_MCP_CHECK_FOR_UPDATES": "false",
+    }
     assert "enabled" not in json.dumps(mcp)
 
 
@@ -68,7 +77,7 @@ def test_manifest_matches_the_repository_release() -> None:
     assert "enabled" not in json.dumps(manifest)
 
 
-def test_mcp_command_runs_the_latest_release() -> None:
+def test_mcp_command_runs_this_fork() -> None:
     _assert_mcp_contract(_load_json(_PLUGIN_MCP))
 
 
@@ -110,7 +119,7 @@ def test_skill_keeps_unrelated_work_and_writes_out_of_scope() -> None:
     [
         lambda doc: doc["mcpServers"]["linkedin"].__setitem__("enabled", True),
         lambda doc: doc["mcpServers"]["linkedin"]["args"].__setitem__(
-            0, "mcp-server-linkedin@0.0.0"
+            1, "git+https://github.com/stickerdaniel/linkedin-mcp-server"
         ),
         lambda doc: doc["mcpServers"]["linkedin"]["args"].__delitem__(slice(1, None)),
     ],

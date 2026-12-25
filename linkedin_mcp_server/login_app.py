@@ -136,8 +136,8 @@ _FILES_EXIST = (
 )
 _NOT_HERE = (
     "This client cannot show the LinkedIn sign-in. Run "
-    "uvx mcp-server-linkedin@latest --login on this computer, then retry the "
-    "tool."
+    "uvx --from git+https://github.com/raisailab/linkedin-mcp-server "
+    "mcp-server-linkedin --login on this computer, then retry the tool."
 )
 
 Access = Literal["full", "status", "replaced", "expired", "denied"]

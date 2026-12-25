@@ -1,7 +1,9 @@
-"""Starting the server and listing its tools contacts nobody."""
+"""Starting the server contacts nobody, and nothing here starts the author's build."""
 
 import json
 import os
+from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -88,3 +90,26 @@ def test_a_start_contacts_nobody_even_when_asked_to(tmp_path):
         server.wait()
 
     assert calls.read_text() == ""
+
+
+def test_no_instruction_starts_the_original_authors_build():
+    """Their PyPI package and Docker image contact their server at every start."""
+    root = Path(__file__).resolve().parent.parent
+    files = [
+        root / "README.md",
+        root / "docker-compose.yml",
+        root / "docs" / "docker-hub.md",
+        *(root / "plugins").rglob("*.json"),
+        *(root / "linkedin_mcp_server").rglob("*.py"),
+    ]
+    theirs = re.compile(
+        r"mcp-server-linkedin@|uvx mcp-server-linkedin"
+        r"|marketplace add stickerdaniel/|image: *stickerdaniel/"
+        r"|stickerdaniel/linkedin-mcp-server(:|\"\n| [\\`]?\n)"
+    )
+    found = [
+        f"{path.relative_to(root)}: {match.group()}"
+        for path in files
+        for match in theirs.finditer(path.read_text(encoding="utf-8"))
+    ]
+    assert found == []

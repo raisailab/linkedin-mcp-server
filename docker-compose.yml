@@ -1,6 +1,10 @@
 services:
   linkedin-mcp:
-    image: stickerdaniel/linkedin-mcp-server:4.32.0
+    # Built from this checkout and never pulled: the original author's published
+    # image contacts their server when it starts.
+    build: .
+    image: linkedin-mcp-server:4.32.0
+    pull_policy: build
     volumes:
       - ~/.linkedin-mcp:/home/pwuser/.linkedin-mcp
     environment:

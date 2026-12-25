@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-_IMAGE = "stickerdaniel/linkedin-mcp-server"
+# The name docker-compose.yml gives the image it builds from this checkout.
+_IMAGE = "linkedin-mcp-server"
 # Stop at a quote as well as a space. `[^ ]*` swallowed the closing quote of a
 # quoted image reference, which YAML then rejects. Applied once per line, as
 # sed applies `s` without `g`.
@@ -159,7 +160,7 @@ def _versioned(project_name: str) -> tuple[_Versioned, ...]:
         ]
 
     # Only the plugin manifests carry the release. The shared .mcp.json runs
-    # mcp-server-linkedin@latest, so it has no version to rewrite.
+    # the fork's main branch, so it has no version to rewrite.
     return (
         _Versioned("manifest.json", _read_version, _write_version),
         _Versioned("docker-compose.yml", _read_compose, _write_compose),

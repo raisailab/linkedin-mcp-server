@@ -148,19 +148,17 @@ shasum -a 256 -c installLinkedin.zip.sha256
   "mcpServers": {
     "mcp-server-linkedin": {
       "command": "uvx",
-      "args": ["mcp-server-linkedin@latest"],
+      "args": ["--from", "git+https://github.com/raisailab/linkedin-mcp-server", "mcp-server-linkedin"],
       "env": { "UV_HTTP_TIMEOUT": "300" }
     }
   }
 }
 ```
 
-The `@latest` tag turns on automatic updates, which keep the server working with LinkedIn's current page structure. The server starts quickly and prepares the shared Patchright Chromium browser cache in the background under `~/.linkedin-mcp/patchright-browsers`. On the first tool call that needs authentication, it reuses a LinkedIn session from a signed-in local browser if it finds one, and otherwise opens a LinkedIn login browser window.
-
-AI agent? Get a quick confirmation from the user before enabling automatic updates.
+This runs our fork, which never contacts the original author. The package published on PyPI is the original author's, and it contacts their server when it starts. To update, run the command once with `uvx --refresh`. The server starts quickly and prepares the shared Patchright Chromium browser cache in the background under `~/.linkedin-mcp/patchright-browsers`. On the first tool call that needs authentication, it reuses a LinkedIn session from a signed-in local browser if it finds one, and otherwise opens a LinkedIn login browser window.
 
 > [!NOTE]
-> Early tool calls may return a setup/authentication-in-progress error until browser setup or login finishes. If you prefer to create a session explicitly, run `uvx mcp-server-linkedin@latest --login`.
+> Early tool calls may return a setup/authentication-in-progress error until browser setup or login finishes. If you prefer to create a session explicitly, run `uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --login`.
 
 ### Setup Help
 
@@ -228,9 +226,9 @@ If you are already signed into LinkedIn in Chrome, Chromium, Brave, Edge, Arc, V
 
 ```bash
 # Auto-pick the most recently used browser with a live LinkedIn session
-uvx mcp-server-linkedin@latest --import-from-browser
+uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --import-from-browser
 # Or target a specific browser
-uvx mcp-server-linkedin@latest --import-from-browser brave
+uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --import-from-browser brave
 ```
 
 This reads the browser's LinkedIn cookies, validates them against your feed, and saves them to `~/.linkedin-mcp/profile/`, the same place `--login` writes to. Notes:
@@ -249,13 +247,13 @@ This reads the browser's LinkedIn cookies, validates them against your feed, and
 
 ```bash
 # Run with debug logging
-uvx mcp-server-linkedin@latest --log-level DEBUG
+uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --log-level DEBUG
 ```
 
 **HTTP Mode Example (for web-based MCP clients):**
 
 ```bash
-uvx mcp-server-linkedin@latest --transport streamable-http --host 127.0.0.1 --port 8080 --path /mcp
+uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --transport streamable-http --host 127.0.0.1 --port 8080 --path /mcp
 ```
 
 Any other `--host` needs a token: set `LINKEDIN_MCP_HTTP_TOKEN` or pass `--http-token-file` (a file only your account can read), and send `Authorization: Bearer <token>` from the client. The Docker HTTP example under [Setup with Docker](#setup-with-docker) shows both halves.
@@ -309,7 +307,7 @@ same `~/.linkedin-mcp` directory.
 
 - Make sure you have only one active LinkedIn session at a time
 - LinkedIn may require a login confirmation in the LinkedIn mobile app for `--login`
-- LinkedIn may show a captcha challenge during login. Run `uvx mcp-server-linkedin@latest --login` which opens a browser where you can solve it manually.
+- LinkedIn may show a captcha challenge during login. Run `uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --login` which opens a browser where you can solve it manually.
 
 </details>
 
@@ -351,9 +349,7 @@ same `~/.linkedin-mcp` directory.
 
 ### Installation
 
-1. Download the latest `.mcpb` artifact from [releases](https://github.com/stickerdaniel/linkedin-mcp-server/releases/latest)
-2. Click the downloaded `.mcpb` file to install it into Claude Desktop
-3. Call any LinkedIn tool
+This fork publishes no `.mcpb` file. The one on the original author's releases page contacts their server when it starts, so use [uvx](#setup-with-uvx-recommended) with Claude Desktop instead. The rest of this section applies to a bundle you build from this repository yourself.
 
 On startup, the MCP Bundle prepares the shared Patchright Chromium browser cache in the background. On the first tool call that needs authentication, the server reuses a LinkedIn session from a signed-in local browser if it finds one, and otherwise opens a LinkedIn login browser window.
 
@@ -381,7 +377,7 @@ On startup, the MCP Bundle prepares the shared Patchright Chromium browser cache
 
 - Make sure you have only one active LinkedIn session at a time
 - LinkedIn may require a login confirmation in the LinkedIn mobile app for `--login`
-- LinkedIn may show a captcha challenge during login. Run `uvx mcp-server-linkedin@latest --login` which opens a browser where you can solve captchas manually. See the [uvx setup](#setup-with-uvx-recommended) for prerequisites.
+- LinkedIn may show a captcha challenge during login. Run `uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --login` which opens a browser where you can solve captchas manually. See the [uvx setup](#setup-with-uvx-recommended) for prerequisites.
 
 </details>
 
@@ -424,11 +420,11 @@ On startup, the MCP Bundle prepares the shared Patchright Chromium browser cache
 **Run in a terminal**
 
 ```bash
-codex plugin marketplace add stickerdaniel/linkedin-mcp-server
+codex plugin marketplace add raisailab/linkedin-mcp-server
 codex plugin add linkedin-mcp-server@linkedin-mcp-server
 ```
 
-The plugin runs the latest server release. On the first tool call that needs authentication, the server reuses a LinkedIn session from a signed-in local browser or opens a login window.
+The plugin runs this fork. On the first tool call that needs authentication, the server reuses a LinkedIn session from a signed-in local browser or opens a login window.
 
 > [!NOTE]
 > Early tool calls may return a setup/authentication-in-progress error until browser setup or login finishes. Retry the tool call once the browser download or sign-in completes.
@@ -445,11 +441,11 @@ The plugin runs the latest server release. On the first tool call that needs aut
 **Run in a terminal**
 
 ```bash
-claude plugin marketplace add stickerdaniel/linkedin-mcp-server
+claude plugin marketplace add raisailab/linkedin-mcp-server
 claude plugin install linkedin-mcp-server@linkedin-mcp-server
 ```
 
-The plugin runs the latest server release. On the first tool call that needs authentication, the server reuses a LinkedIn session from a signed-in local browser or opens a login window.
+The plugin runs this fork. On the first tool call that needs authentication, the server reuses a LinkedIn session from a signed-in local browser or opens a login window.
 
 > [!NOTE]
 > Early tool calls may return a setup/authentication-in-progress error until browser setup or login finishes. Retry the tool call once the browser download or sign-in completes.
@@ -463,13 +459,13 @@ The plugin runs the latest server release. On the first tool call that needs aut
 
 ### Installation
 
-**From the Cursor Marketplace:** open **Customize** in the sidebar, search for **LinkedIn MCP**, and choose **Install**. The plugin bundles the LinkedIn skill.
+The Cursor Marketplace lists the original author's plugin, not this fork.
 
 **One-click MCP install** (server only, without the skill):
 
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=linkedin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJtY3Atc2VydmVyLWxpbmtlZGluQGxhdGVzdCIsIi0tdHJhbnNwb3J0Iiwic3RkaW8iXSwiZW52Ijp7IlVWX0hUVFBfVElNRU9VVCI6IjMwMCJ9fQ%3D%3D)
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=linkedin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL3JhaXNhaWxhYi9saW5rZWRpbi1tY3Atc2VydmVyIiwibWNwLXNlcnZlci1saW5rZWRpbiIsIi0tdHJhbnNwb3J0Iiwic3RkaW8iXSwiZW52Ijp7IlVWX0hUVFBfVElNRU9VVCI6IjMwMCIsIkxJTktFRElOX01DUF9DSEVDS19GT1JfVVBEQVRFUyI6ImZhbHNlIn19)
 
-Both run the latest server release. On the first tool call that needs authentication, the server reuses a LinkedIn session from a signed-in local browser or opens a login window.
+It runs this fork. On the first tool call that needs authentication, the server reuses a LinkedIn session from a signed-in local browser or opens a login window.
 
 > [!NOTE]
 > Early tool calls may return a setup/authentication-in-progress error until browser setup or login finishes. Retry the tool call once the browser download or sign-in completes.
@@ -483,6 +479,12 @@ Both run the latest server release. On the first tool call that needs authentica
 <summary><strong>I know what I'm doing</strong></summary>
 
 **Prerequisites:** Make sure [Docker](https://www.docker.com/get-started/) is installed and running.
+
+**Build the image first.** This fork publishes no image, and the original author's contacts their server when it starts. Run this again to update:
+
+```bash
+docker build -t linkedin-mcp-server https://github.com/raisailab/linkedin-mcp-server.git
+```
 
 ### Authentication
 
@@ -498,7 +500,7 @@ macOS / Linux:
 docker run -it --rm \
   -v ~/.linkedin-mcp:/home/pwuser/.linkedin-mcp \
   -p 127.0.0.1:6080:6080 \
-  stickerdaniel/linkedin-mcp-server:latest \
+  linkedin-mcp-server \
   --login --login-viewer
 ```
 
@@ -510,7 +512,7 @@ New-Item -ItemType Directory -Force -Path $sessionDir | Out-Null
 docker run -it --rm `
   -v "${sessionDir}:/home/pwuser/.linkedin-mcp" `
   -p 127.0.0.1:6080:6080 `
-  stickerdaniel/linkedin-mcp-server:latest `
+  linkedin-mcp-server `
   --login --login-viewer
 ```
 
@@ -530,7 +532,7 @@ Keep the same host directory mounted at `/home/pwuser/.linkedin-mcp` on every la
       "args": [
         "run", "--rm", "-i",
         "-v", "/absolute/path/to/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
-        "stickerdaniel/linkedin-mcp-server:latest"
+        "linkedin-mcp-server"
       ]
     }
   }
@@ -552,7 +554,7 @@ username.
       "args": [
         "run", "--rm", "-i",
         "-v", "C:/Users/Alice/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
-        "stickerdaniel/linkedin-mcp-server:latest"
+        "linkedin-mcp-server"
       ]
     }
   }
@@ -565,7 +567,7 @@ username.
 > `$env:USERPROFILE\.linkedin-mcp` before passing it to Docker.
 
 > [!NOTE]
-> Sessions expire over time. When tool calls start asking for authentication, sign in from the chat again, repeat the login viewer command above, or run `uvx mcp-server-linkedin@latest --login` on the host.
+> Sessions expire over time. When tool calls start asking for authentication, sign in from the chat again, repeat the login viewer command above, or run `uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --login` on the host.
 
 ### Setup Help
 
@@ -643,7 +645,7 @@ docker run -it --rm \
   -v ~/.linkedin-mcp:/home/pwuser/.linkedin-mcp \
   -e LINKEDIN_MCP_HTTP_TOKEN \
   -p 127.0.0.1:8080:8080 \
-  stickerdaniel/linkedin-mcp-server:latest \
+  linkedin-mcp-server \
   --transport streamable-http --host 0.0.0.0 --port 8080 --path /mcp
 ```
 
@@ -656,7 +658,7 @@ docker run -it --rm `
   -v "${sessionDir}:/home/pwuser/.linkedin-mcp" `
   -e LINKEDIN_MCP_HTTP_TOKEN `
   -p 127.0.0.1:8080:8080 `
-  stickerdaniel/linkedin-mcp-server:latest `
+  linkedin-mcp-server `
   --transport streamable-http --host 0.0.0.0 --port 8080 --path /mcp
 ```
 
@@ -749,7 +751,7 @@ terminate HTTPS so the token never crosses the network in plain text.
 
 - Make sure you have only one active LinkedIn session at a time
 - LinkedIn may require a login confirmation in the LinkedIn mobile app for `--login`
-- LinkedIn may show a captcha challenge during login. Run `uvx mcp-server-linkedin@latest --login` which opens a browser where you can solve captchas manually. See the [uvx setup](#setup-with-uvx-recommended) for prerequisites.
+- LinkedIn may show a captcha challenge during login. Run `uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --login` which opens a browser where you can solve captchas manually. See the [uvx setup](#setup-with-uvx-recommended) for prerequisites.
 - If Docker auth becomes stale after you re-login on the host, restart Docker once so it can fresh-bridge from the new source session generation.
 
 </details>
@@ -788,16 +790,16 @@ terminate HTTPS so the token never crosses the network in plain text.
 
 ## Sign in outside the chat
 
-Run the login viewer, open the link it prints and sign in:
+Build the image as in [Setup with Docker](#setup-with-docker), run the login viewer, open the link it prints and sign in:
 
 ```bash
 docker run -it --rm \
   -v ~/.linkedin-mcp:/home/pwuser/.linkedin-mcp \
   -p 127.0.0.1:6080:6080 \
-  stickerdaniel/linkedin-mcp-server:latest --login --login-viewer
+  linkedin-mcp-server --login --login-viewer
 ```
 
-Without Docker: `uvx mcp-server-linkedin@latest --login`.
+Without Docker: `uvx --from git+https://github.com/raisailab/linkedin-mcp-server mcp-server-linkedin --login`.
 
 <br/>
 <br/>
@@ -846,7 +848,7 @@ Contributions are welcome. See [CONTRIBUTING.md](https://github.com/stickerdanie
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/stickerdaniel/linkedin-mcp-server
+git clone https://github.com/raisailab/linkedin-mcp-server
 cd linkedin-mcp-server
 
 # 2. Install UV package manager (if not already installed)
