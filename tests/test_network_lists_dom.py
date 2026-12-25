@@ -18,6 +18,7 @@ chromium is not installed; run locally after
 
 from __future__ import annotations
 
+import anyio
 import pytest
 from patchright.async_api import async_playwright
 
@@ -253,6 +254,26 @@ async def test_a_load_more_button_left_over_means_not_complete(
     result = await read(dom_page, "connections", 500, max_scrolls, html=html)
 
     assert len(result["references"]["connections"]) == read_people
+    assert result["section_errors"]["connections"]["error_type"] == "list_incomplete"
+
+
+@pytest.mark.parametrize("covered", [False, True])
+async def test_a_slow_list_answers_before_the_tool_is_cut_off(dom_page, covered):
+    """A tool runs inside ``anyio.fail_after``, which discards everything read.
+
+    The button brings nothing more, or something covers it and no press lands:
+    each round then waits its full time.
+    """
+    html = button_page(CONNECTION_ROW, 500, dead_after=0 if covered else 10)
+    if covered:
+        html = html.replace(
+            "</body>", '<div style="position:fixed;inset:0;z-index:9"></div></body>'
+        )
+
+    with anyio.fail_after(12):
+        result = await read(dom_page, "connections", 500, max_scrolls=5, html=html)
+
+    assert len(result["references"]["connections"]) == 10
     assert result["section_errors"]["connections"]["error_type"] == "list_incomplete"
 
 

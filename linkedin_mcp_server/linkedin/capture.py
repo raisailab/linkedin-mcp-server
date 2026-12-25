@@ -7,7 +7,6 @@ from enum import Flag, auto
 from urllib.parse import urlparse
 
 import logging
-import time
 
 import asyncio
 from typing import Any
@@ -74,6 +73,10 @@ _WHEEL_LOAD_MAX_ROUNDS = 20
 _LOAD_MORE_PRESS_TIMEOUT = 20000
 _LOAD_MORE_WAIT = 15.0
 _LOAD_MORE_POLL = 0.5
+# FastMCP runs a tool inside `anyio.fail_after()`, which discards everything a
+# read has loaded, so loading ends once this share of the time left is used and
+# the rest is for reading the page.
+_WHEEL_LOAD_TIME_SHARE = 2 / 3
 # Length of the text in <main>: the only progress signal the loop needs, and
 # one that reads the same in every locale. A function expression, as
 # PageSession.run_on_linkedin takes it.
@@ -739,8 +742,10 @@ class SectionCapture:
             "return more."
         )
 
-    async def _press_load_more(self) -> bool:
+    async def _press_load_more(self, deadline: float) -> bool:
         """Press the "Load more" button that ends the list, if it shows one.
+
+        Waits for the button until *deadline* (``anyio.current_time``) at most.
 
         True means the button was there, also when the press timed out: the
         browser may still act on it, so the caller waits for rows either way.
@@ -750,11 +755,15 @@ class SectionCapture:
         )
         if await button.count() == 0 or not await button.last.is_visible():
             return False
+
+        def timeout() -> float:
+            # Never 0, which Playwright takes for no timeout.
+            left = (deadline - anyio.current_time()) * 1000
+            return max(1, min(_LOAD_MORE_PRESS_TIMEOUT, left))
+
         try:
-            async with linkedin_element(
-                button.last, timeout=_LOAD_MORE_PRESS_TIMEOUT
-            ) as target:
-                await target.click(timeout=_LOAD_MORE_PRESS_TIMEOUT)
+            async with linkedin_element(button.last, timeout=timeout()) as target:
+                await target.click(timeout=timeout())
         except PlaywrightTimeoutError:
             logger.debug("Load more press timed out")
         return True
@@ -770,10 +779,11 @@ class SectionCapture:
 
         Wheels at the viewport centre, as the feed does. It stops after
         ``_WHEEL_LOAD_MAX_STALE`` rounds in a row without growth, or after
-        ``max_scrolls`` rounds (``_WHEEL_LOAD_MAX_ROUNDS`` when unset).
+        ``max_scrolls`` rounds (``_WHEEL_LOAD_MAX_ROUNDS`` when unset), or once
+        ``_WHEEL_LOAD_TIME_SHARE`` of the time the tool call has left is used.
 
         Returns None once the list stopped growing, or the ``list_incomplete``
-        section error when the ceiling ended the read first or LinkedIn
+        section error when the ceiling or the time ended the read first or LinkedIn
         throttled a request while the list loaded: a refused batch leaves the
         list as flat as its end does.
         """
@@ -781,18 +791,28 @@ class SectionCapture:
         viewport = page.viewport_size or {"width": 1280, "height": 720}
         await page.mouse.move(viewport["width"] // 2, viewport["height"] // 2)
         rounds = max_scrolls if max_scrolls is not None else _WHEEL_LOAD_MAX_ROUNDS
+        started = anyio.current_time()
+        # Infinite outside a tool call.
+        time_left = anyio.current_effective_deadline() - started
+        deadline = started + time_left * _WHEEL_LOAD_TIME_SHARE
         refused_before = throttled_count()
         last = await self._session.run_on_linkedin(_WHEEL_LOAD_TEXT_LENGTH)
         stale = 0
         for i in range(rounds):
-            pressed = load_more and await self._press_load_more()
+            if anyio.current_time() >= deadline:
+                logger.warning("Wheel load ran out of time after %d rounds", i)
+                return list_incomplete_section_error(
+                    f"The read ran out of time after {i} scroll rounds, before "
+                    "the list showed its end; everything returned is valid."
+                )
+            pressed = load_more and await self._press_load_more(deadline)
             if not pressed:
                 await page.mouse.wheel(0, _WHEEL_LOAD_DELTA)
             await self._session.delay(_WHEEL_LOAD_PAUSE)
             length = await self._session.run_on_linkedin(_WHEEL_LOAD_TEXT_LENGTH)
             if pressed:
-                give_up = time.monotonic() + _LOAD_MORE_WAIT
-                while length <= last and time.monotonic() < give_up:
+                give_up = min(anyio.current_time() + _LOAD_MORE_WAIT, deadline)
+                while length <= last and anyio.current_time() < give_up:
                     await self._session.delay(_LOAD_MORE_POLL)
                     length = await self._session.run_on_linkedin(
                         _WHEEL_LOAD_TEXT_LENGTH
